@@ -1,0 +1,31 @@
+{
+  "_comment": "Deterministic synthetic fixtures for Vertical Slice 1 tests. Never treat as real biological records.",
+  "valid_accession": "SYNTH_P00001",
+  "missing_accession": "MISSING_ACC_99999",
+  "valid_sequence": "MKTAYIAKQRQISFVKSHFSRQ",
+  "invalid_sequence": "MKTAY123!@#",
+  "mock_uniprot_response": {
+    "primaryAccession": "SYNTH_P00001",
+    "proteinDescription": {
+      "recommendedName": {
+        "fullName": {
+          "value": "Synthetic Fixture Kinase"
+        }
+      }
+    },
+    "organism": {
+      "scientificName": "Escherichia coli"
+    },
+    "genes": [
+      {
+        "geneName": {
+          "value": "synK"
+        }
+      }
+    ],
+    "sequence": {
+      "value": "MKTAYIAKQRQISFVKSHFSRQ",
+      "length": 22
+    }
+  }
+}

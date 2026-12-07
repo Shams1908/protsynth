@@ -1,0 +1,69 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: protsynth-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-protsynth}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-protsynth_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-protsynth}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - protsynth_pgdata:/var/lib/postgresql/data
+      - ./infrastructure/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-protsynth} -d ${POSTGRES_DB:-protsynth}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./services/api
+      dockerfile: ../../infrastructure/docker/api.Dockerfile
+    container_name: protsynth-api
+    environment:
+      PROTSYNTH_ENV: ${PROTSYNTH_ENV:-development}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-protsynth}:${POSTGRES_PASSWORD:-protsynth_dev_password}@postgres:5432/${POSTGRES_DB:-protsynth}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      AGNES_MODEL: ${AGNES_MODEL:-agnes-3.0-flash}
+      AGNES_API_BASE_URL: ${AGNES_API_BASE_URL:-}
+      AGNES_API_KEY: ${AGNES_API_KEY:-}
+      AGNES_TIMEOUT_SECONDS: ${AGNES_TIMEOUT_SECONDS:-30}
+    ports:
+      - "${API_PORT:-8001}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: ../../infrastructure/docker/web.Dockerfile
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8001}
+        NEXT_PUBLIC_APP_ENV: ${NEXT_PUBLIC_APP_ENV:-development}
+    container_name: protsynth-web
+    environment:
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8001}
+      NEXT_PUBLIC_APP_ENV: ${NEXT_PUBLIC_APP_ENV:-development}
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/dashboard >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  protsynth_pgdata:
