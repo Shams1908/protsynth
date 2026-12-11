@@ -60,7 +60,8 @@ class ScientificIntegrationClient:
         status_code = response.status_code
         if status_code == 429:
             retry_after = response.headers.get("Retry-After")
-            detail = f"Rate limited (HTTP 429): {self._build_url(str(response.request.url))}"
+            # ``response.request.url`` is already absolute; never re-prefix it.
+            detail = f"Rate limited (HTTP 429): {response.request.url}"
             if retry_after:
                 detail += f"; retry after {retry_after}s"
             raise ExternalIntegrationError(self.source_name, detail)

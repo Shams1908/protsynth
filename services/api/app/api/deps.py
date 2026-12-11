@@ -2,6 +2,7 @@
 
 from collections.abc import Generator
 
+from fastapi import Depends
 from sqlalchemy.orm import Session
 
 from app.ai.providers.agnes_provider import AgnesProvider
@@ -9,6 +10,10 @@ from app.ai.providers.base import AIProvider
 from app.ai.providers.mock_provider import MockAIProvider
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
+from app.integrations.uniprot.client import UniProtClient
+from app.modules.proteins.service import ProteinIngestionService
+from app.pipelines.ingestion.protein_ingestion import ProteinIngestionPipeline
+from app.pipelines.normalization.protein_normalizer import ProteinNormalizer
 
 
 def get_db_session() -> Generator[Session, None, None]:
@@ -30,3 +35,30 @@ def get_ai_provider() -> AIProvider:
             timeout_seconds=settings.agnes_timeout_seconds,
         )
     return MockAIProvider(model=settings.agnes_model)
+
+
+def get_uniprot_client() -> UniProtClient:
+    """Build a UniProt client per request (no global mutable HTTP client)."""
+    settings = get_settings()
+    return UniProtClient(timeout_seconds=settings.http_timeout_seconds)
+
+
+def get_protein_normalizer() -> ProteinNormalizer:
+    """Return the deterministic, stateless protein normalizer."""
+    return ProteinNormalizer()
+
+
+def get_protein_ingestion_pipeline(
+    client: UniProtClient = Depends(get_uniprot_client),
+    normalizer: ProteinNormalizer = Depends(get_protein_normalizer),
+) -> ProteinIngestionPipeline:
+    """Compose the P3 retrieval→normalization pipeline from its dependencies."""
+    return ProteinIngestionPipeline(client=client, normalizer=normalizer)
+
+
+def get_protein_ingestion_service(
+    db: Session = Depends(get_db_session),
+    pipeline: ProteinIngestionPipeline = Depends(get_protein_ingestion_pipeline),
+) -> ProteinIngestionService:
+    """Build the P2 ingestion service bound to the request session and pipeline."""
+    return ProteinIngestionService(session=db, pipeline=pipeline)

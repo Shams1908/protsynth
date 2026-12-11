@@ -106,6 +106,25 @@ async def test_fetch_by_accession_rate_limit_raises() -> None:
 
 
 @pytest.mark.asyncio
+async def test_rate_limit_message_contains_url_exactly_once() -> None:
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(429, headers={"Retry-After": "7"}, text="slow down")
+    )
+    client = make_client(transport)
+    with pytest.raises(ExternalIntegrationError) as exc_info:
+        await client.fetch_by_accession(VALID_ACCESSION)
+
+    message = str(exc_info.value)
+    expected_url = f"https://rest.uniprot.org/uniprotkb/{VALID_ACCESSION}.json"
+    # The absolute response URL must appear exactly once (never double-prefixed).
+    assert expected_url in message
+    assert message.count(expected_url) == 1
+    assert "uniprotkb" in message
+    # Retry-After behaviour is preserved.
+    assert "retry after 7s" in message
+
+
+@pytest.mark.asyncio
 async def test_fetch_by_accession_timeout_raises() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.TimeoutException("too slow", request=request)

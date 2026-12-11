@@ -241,3 +241,44 @@ def test_custom_alignment_config_is_honoured() -> None:
     )
     assert result.identity == 1.0
     assert len(result.differences) == 1
+
+
+def test_terminal_truncation_is_deletions_without_false_substitutions() -> None:
+    """A target that is an internal substring of the query truncates terminally.
+
+    Query ``ACDEFGHIKL`` against target ``DEFGHIK``: the shared block is
+    ``DEFGHIK`` (query 3-9, target 1-7), so the flanking ``AC`` and ``L`` must be
+    represented as terminal gaps/deletions, never as internal substitutions.
+    """
+    result = compare("ACDEFGHIKL", "DEFGHIK")
+
+    assert result.query_length == 10
+    assert result.target_length == 7
+    assert result.aligned_length == 7
+    # Identity and coverage follow the module's documented definitions:
+    # identity = identical aligned pairs / aligned pairs; coverage = aligned
+    # pairs / max(query_length, target_length).
+    assert result.identity == 1.0
+    assert result.coverage == pytest.approx(7 / 10)
+
+    # Only deletions; no substitutions are invented for the truncation.
+    assert [difference.type for difference in result.differences] == ["deletion", "deletion"]
+
+    n_terminal, c_terminal = result.differences
+    assert n_terminal.query_start == 1
+    assert n_terminal.query_end == 2
+    assert n_terminal.query_residues == "AC"
+    assert n_terminal.target_start is None
+    assert n_terminal.target_end is None
+    assert n_terminal.query_coordinate_system == QUERY_CS
+    assert n_terminal.target_coordinate_system == TARGET_CS
+
+    assert c_terminal.query_start == 10
+    assert c_terminal.query_end == 10
+    assert c_terminal.query_residues == "L"
+    assert c_terminal.target_start is None
+    assert c_terminal.target_end is None
+
+    assert result.alignment_blocks == [
+        {"query_start": 3, "query_end": 9, "target_start": 1, "target_end": 7}
+    ]
