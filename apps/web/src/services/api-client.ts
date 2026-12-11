@@ -6,7 +6,10 @@ import type {
   HealthResponse,
   PaginatedResponse,
   Protein,
+  ProteinIngestionRequest,
+  ProteinIngestionResponse,
   ProteinSearchRequest,
+  ProteinSearchResponse,
   ReadinessResponse,
   Structure,
 } from "@/types/api";
@@ -75,8 +78,22 @@ export class ProtSynthApiClient {
     );
   }
 
-  searchProteins(payload: ProteinSearchRequest): Promise<PaginatedResponse<Protein>> {
-    return this.request<PaginatedResponse<Protein>>("/api/v1/proteins/search", {
+  searchProteins(payload: ProteinSearchRequest): Promise<ProteinSearchResponse> {
+    return this.request<ProteinSearchResponse>("/api/v1/proteins/search", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  /**
+   * Explicitly ingest one protein by its external accession.
+   *
+   * This is a write action owned by the backend `ProteinIngestionService`; the
+   * frontend only submits the accession and surfaces the returned outcome.
+   */
+  ingestProtein(accession: string): Promise<ProteinIngestionResponse> {
+    const payload: ProteinIngestionRequest = { accession };
+    return this.request<ProteinIngestionResponse>("/api/v1/proteins/ingest", {
       method: "POST",
       body: JSON.stringify(payload),
     });

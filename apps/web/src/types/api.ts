@@ -47,6 +47,8 @@ export interface Protein {
   gene_names: string[];
   annotations: Record<string, unknown>;
   source: string;
+  sequence_checksum: string | null;
+  retrieved_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -56,6 +58,51 @@ export interface ProteinSearchRequest {
   organism?: string | null;
   limit?: number;
   offset?: number;
+}
+
+/**
+ * A non-persisted external (UniProt) search candidate.
+ *
+ * External matches have no internal ProtSynth UUID. They must never be treated
+ * as persisted protein records, and the accession must not be used as a
+ * substitute resource identifier.
+ */
+export interface ProteinSearchCandidate {
+  source: string;
+  accession: string;
+  name: string;
+  organism: string | null;
+  sequence_length: number | null;
+  sequence_checksum: string | null;
+}
+
+/**
+ * Response from `POST /api/v1/proteins/search`.
+ *
+ * Keeps the established pagination envelope (`items`/`total`/`limit`/`offset`)
+ * and adds the non-persisted `external_candidates` list.
+ */
+export interface ProteinSearchResponse {
+  items: Protein[];
+  total: number;
+  limit: number;
+  offset: number;
+  external_candidates: ProteinSearchCandidate[];
+}
+
+/** Whether an ingestion created, updated, or matched a persisted protein. */
+export type IngestionStatus = "created" | "updated" | "unchanged";
+
+export interface ProteinIngestionRequest {
+  accession: string;
+}
+
+export interface ProteinIngestionResponse {
+  protein_id: string;
+  accession: string;
+  status: IngestionStatus;
+  snapshot_created: boolean;
+  retrieved_at: string;
 }
 
 export interface Construct {
