@@ -2,6 +2,9 @@
 
 All external integrations must support explicit timeouts, structured error
 handling, and graceful failure without executing requests during app startup.
+
+The client accepts an optional ``transport`` so HTTP behaviour can be fully
+mocked in unit tests (``httpx.MockTransport``) without touching a live source.
 """
 
 from typing import Any
@@ -10,6 +13,8 @@ import httpx
 
 from app.core.exceptions import ExternalIntegrationError
 
+__all__ = ["ScientificIntegrationClient"]
+
 
 class ScientificIntegrationClient:
     """Base asynchronous HTTP client for deterministic scientific data sources."""
@@ -17,19 +22,64 @@ class ScientificIntegrationClient:
     source_name: str = "unknown"
     base_url: str = ""
 
-    def __init__(self, timeout_seconds: float = 15.0) -> None:
+    def __init__(
+        self,
+        timeout_seconds: float = 15.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
         self.timeout_seconds = timeout_seconds
+        self._transport = transport
 
-    async def _get_json(self, path: str, params: dict[str, Any] | None = None) -> Any:
-        url = f"{self.base_url.rstrip('/')}/{path.lstrip('/')}"
+    def _build_url(self, path: str) -> str:
+        return f"{self.base_url.rstrip('/')}/{path.lstrip('/')}"
+
+    async def _get_response(
+        self, path: str, params: dict[str, Any] | None = None
+    ) -> httpx.Response:
+        """Perform a GET request, translating transport failures to domain errors.
+
+        HTTP *status* errors are **not** raised here: callers inspect
+        ``response.status_code`` so that a missing record (404) can be handled
+        distinctly from a genuine failure.
+        """
+        url = self._build_url(path)
         try:
-            async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-                response = await client.get(url, params=params)
-                response.raise_for_status()
-                return response.json()
+            async with httpx.AsyncClient(
+                timeout=self.timeout_seconds, transport=self._transport
+            ) as client:
+                return await client.get(url, params=params)
         except httpx.TimeoutException as exc:
             raise ExternalIntegrationError(
                 self.source_name, f"Request timed out after {self.timeout_seconds}s"
             ) from exc
         except httpx.HTTPError as exc:
             raise ExternalIntegrationError(self.source_name, str(exc)) from exc
+
+    def _raise_for_status(self, response: httpx.Response) -> None:
+        """Raise a structured error for HTTP failure statuses."""
+        status_code = response.status_code
+        if status_code == 429:
+            retry_after = response.headers.get("Retry-After")
+            detail = f"Rate limited (HTTP 429): {self._build_url(str(response.request.url))}"
+            if retry_after:
+                detail += f"; retry after {retry_after}s"
+            raise ExternalIntegrationError(self.source_name, detail)
+        if status_code >= 400:
+            raise ExternalIntegrationError(
+                self.source_name,
+                f"HTTP {status_code} from {self.source_name} ({response.request.url})",
+            )
+
+    def _decode_json(self, response: httpx.Response) -> Any:
+        """Decode a JSON body, raising a structured error on malformed content."""
+        try:
+            return response.json()
+        except ValueError as exc:
+            raise ExternalIntegrationError(
+                self.source_name, "Malformed JSON response from external source"
+            ) from exc
+
+    async def _get_json(self, path: str, params: dict[str, Any] | None = None) -> Any:
+        response = await self._get_response(path, params)
+        self._raise_for_status(response)
+        return self._decode_json(response)

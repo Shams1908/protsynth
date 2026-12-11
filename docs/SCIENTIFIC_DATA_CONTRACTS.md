@@ -94,6 +94,9 @@ Where an excerpt lives inside its source. All fields optional.
   coordinate systems, `differences: list[SequenceDifference]`,
   `alignment_blocks`, `method` (`biopython_pairwise`).
   This is deterministic BioPython work and must never call an LLM.
+  Implemented by `app/utils/sequence_comparison.SequenceComparer` (P3 Phase 1) —
+  see "Implemented scientific behaviour" below for alignment, coordinate and
+  identity/coverage semantics.
 - **`SequenceDifference`:** `type` (`substitution`/`insertion`/`deletion`),
   1-based `query_start`/`query_end`/`target_start`/`target_end` (nullable where
   not applicable), `query_residues`/`target_residues`, plus
@@ -118,10 +121,12 @@ Where an excerpt lives inside its source. All fields optional.
 `sequence_checksum` (on `proteins`) and `reference_sequence_checksum` (on
 `constructs` and `residue_mappings`) are defined as the **SHA-256** hex digest of
 the normalized sequence: uppercase, with all whitespace and any FASTA header
-removed (i.e. exactly the output of `normalize_protein_sequence`). This is
-documentation only — the checksum is **not implemented yet** and the columns are
-left `null` until Person 3's normalizer populates them. It identifies which
-reference sequence a coordinate frame is relative to.
+removed (i.e. exactly the output of `normalize_protein_sequence`). The checksum
+is implemented in `app/utils/sequence.py` as `sequence_checksum()` and is
+populated on `NormalizedProteinRecord.sequence_checksum` by the concrete
+`ProteinNormalizer` (P3 Phase 1). The persistence columns remain `null` until P2
+wires the normalizer into the ingestion pipeline. It identifies which reference
+sequence a coordinate frame is relative to.
 
 ## Null handling
 
@@ -174,3 +179,151 @@ construct = ExtractedConstruct(
 # A construct with a residue range but no coordinate system is rejected:
 # ExtractedConstruct(... start_residue=1, end_residue=120) -> pydantic.ValidationError
 ```
+
+## Implemented scientific behaviour (P3 Phase 1)
+
+The behaviour below is implemented in `app/utils/sequence.py`,
+`app/utils/sequence_comparison.py`, `app/integrations/uniprot/client.py`,
+`app/pipelines/normalization/protein_normalizer.py` and
+`app/pipelines/ingestion/protein_ingestion.py`. It is deterministic and covered
+by offline tests; none of it calls an LLM or the network.
+
+### Amino-acid alphabet
+
+- Canonical (20): `ACDEFGHIKLMNPQRSTVWY` (`STANDARD_AMINO_ACIDS`).
+- Accepted ambiguous / special: `BZXJUO` (`AMBIGUOUS_AMINO_ACIDS`) —
+  `B`=Asx, `Z`=Glx, `J`=Leu/Ile, `X`=unknown, `U`=selenocysteine,
+  `O`=pyrrolysine.
+- Accepted alphabet = union (`ACCEPTED_AMINO_ACIDS`).
+- Any other symbol (digits, `-`, `*`, punctuation, …) is **invalid** and raises
+  `ValueError`; invalid characters are never silently replaced or dropped, and
+  accepted ambiguity codes are never resolved to canonical residues.
+
+### Sequence normalization rules
+
+`normalize_protein_sequence(raw)`:
+
+1. FASTA header lines (starting with `>`) are removed.
+2. All whitespace, including line breaks, is removed.
+3. Characters are upper-cased.
+4. Accepted ambiguity codes are preserved unchanged.
+5. Invalid symbols raise `ValueError("Invalid amino acid symbol(s): …")`.
+
+Normalization is deterministic and idempotent. `summarize_protein_sequence`
+returns `SequenceSummary(cleaned_sequence, length, molecular_weight_da)`; the
+molecular weight is `None` for empty or ambiguity-containing sequences
+(BioPython cannot compute it).
+
+### FASTA parsing
+
+`parse_fasta(text) -> list[FastaRecord]`:
+
+- A record begins at a line whose stripped form starts with `>`.
+- Blank lines are ignored and multi-line sequences are joined.
+- `FastaRecord` fields: `header`, `identifier` (first header token),
+  `description` (remainder of the header), `sequence` (normalized / validated /
+  upper-case), `raw_sequence` (original residue text, preserved for
+  traceability), `length`, `checksum`.
+- An empty record (header with no residues) yields an empty sequence.
+- Sequence data before the first header, or an empty header line, raises
+  `ValueError` (malformed FASTA).
+- Residues are validated through `normalize_protein_sequence`; invalid residues
+  raise `ValueError`.
+- Empty / whitespace-only input yields `[]`.
+
+Responsibility split: `parse_fasta` owns record structure only and delegates
+character normalization/validation to `normalize_protein_sequence`.
+
+### Sequence checksum
+
+`sequence_checksum(raw) -> str` returns the lowercase **SHA-256** hex digest
+(64 chars) of the normalized sequence (uppercase, no whitespace, no FASTA
+header). Formatting differences therefore never change the checksum of the same
+biological sequence.
+
+### UniProt integration
+
+`UniProtClient` implements `UniProtIntegrationProtocol`:
+
+- `fetch_by_accession(accession)` — `GET /uniprotkb/{accession}.json`.
+  - HTTP 404 → `None` (absent, not an error).
+  - HTTP 429 → `ExternalIntegrationError` (message notes rate limiting and any
+    `Retry-After`).
+  - Other HTTP ≥ 400 → `ExternalIntegrationError`.
+  - Malformed/non-JSON body or non-object payload → `ExternalIntegrationError`.
+  - Timeout / transport failure → `ExternalIntegrationError`.
+- `search_entries(query, organism=None, limit=20)` — `GET /uniprotkb/search`
+  with a Lucene query and optional organism filter. A response without a
+  `results` list, or a result without an accession, raises
+  `ExternalIntegrationError`.
+- A blank accession/query raises `ValueError`.
+- HTTP access is isolated inside the integration layer; tests mock it with
+  `httpx.MockTransport`.
+
+Retrieval provenance is preserved on `UniProtEntryPayload.raw_annotations`,
+because the reused contract has no dedicated provenance field:
+
+```python
+raw_annotations["provenance"] = {
+    "source_name": "uniprot",
+    "source_identifier": <accession>,
+    "source_url": <requested URL>,
+    "retrieved_at": <tz-aware ISO-8601 timestamp>,
+}
+```
+
+### Protein normalization
+
+`ProteinNormalizer.normalize_uniprot_entry(entry) -> NormalizedProteinRecord`:
+
+- Normalizes/validates the sequence; invalid residues raise `ValueError`.
+- Computes `sequence_length` and `sequence_checksum`.
+  `NormalizedProteinRecord.sequence_checksum` is the only P3 addition to the
+  record — optional, default `None`, backward compatible.
+- Preserves `raw_annotations` verbatim on `annotations` (provenance survives).
+- Missing/empty sequence → `sequence`, `sequence_length` and
+  `sequence_checksum` are all `None`.
+
+### Sequence comparison
+
+`SequenceComparer` implements `SequenceComparisonProtocol`.
+
+Deterministic alignment configuration (`DEFAULT_ALIGNMENT_CONFIG`):
+
+- mode `global` (Needleman-Wunsch); `match_score = +2.0`,
+  `mismatch_score = -1.0`, `open_gap_score = -10.0`,
+  `extend_gap_score = -0.5`.
+- Ambiguous residues are treated as ordinary symbols: equal symbols match,
+  different symbols mismatch; they are never resolved.
+
+Result semantics:
+
+- `query_length` / `target_length`: normalized sequence lengths.
+- `aligned_length`: alignment columns in which **both** sequences contribute a
+  residue (aligned residue pairs, i.e. excluding gap columns).
+- `identity`: `matched_pairs / aligned_length` (0.0 when `aligned_length == 0`).
+- `coverage`: `aligned_length / max(query_length, target_length)`.
+- `differences`: typed `SequenceDifference` entries
+  (`substitution`/`insertion`/`deletion`).
+- `alignment_blocks`: contiguous aligned segments, 1-based inclusive
+  (`query_start`, `query_end`, `target_start`, `target_end`).
+- `method`: `"biopython_pairwise"`.
+
+Coordinates:
+
+- All reported positions are **1-based inclusive** within each sequence; the
+  query and target frames are independent.
+- `query_coordinate_system` / `target_coordinate_system` are carried from the
+  request. A position is emitted **only** when its frame is known; when the
+  request omits a frame the positions are left `null` while residues are still
+  reported. Positions are never guessed and frames are never converted.
+- Insertions have target positions only; deletions have query positions only;
+  substitutions have both.
+
+Error handling:
+
+- Invalid residues raise `ValueError` (via the normalizer); sequences are never
+  modified to make them alignable.
+- Empty sequences are handled explicitly because the BioPython aligner rejects
+  zero-length sequences: both empty → all-zero result with no differences; one
+  empty → a single full-length insertion/deletion.
