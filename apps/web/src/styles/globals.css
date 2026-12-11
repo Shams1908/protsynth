@@ -3,7 +3,59 @@
 @tailwind utilities;
 
 @layer base {
-  body {
-    @apply bg-slate-50 text-slate-900 antialiased;
+  :root {
+    color-scheme: dark;
   }
+
+  html,
+  body {
+    height: 100%;
+    background-color: #050505;
+    color: #f4f4f5;
+    overflow-x: hidden;
+  }
+
+  body {
+    @apply bg-[#050505] text-zinc-100 antialiased selection:bg-[#DFFF00]/25 selection:text-[#DFFF00];
+  }
+}
+
+/* Custom sleek workstation scrollbars for scrollable sub-panels */
+.ps-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #2a2d32 #080808;
+}
+
+.ps-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.ps-scrollbar::-webkit-scrollbar-track {
+  background: #080808;
+}
+
+.ps-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #2a2d32;
+  border-radius: 3px;
+}
+
+.ps-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #3f434a;
+}
+
+/* Subtle metallic surface utility */
+.ps-panel {
+  background-color: rgba(16, 16, 16, 0.88);
+  border: 1px solid #232529;
+  backdrop-filter: blur(10px);
+}
+
+.ps-panel-hover {
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.ps-panel-hover:hover {
+  border-color: rgba(223, 255, 0, 0.35);
+  background-color: rgba(21, 21, 21, 0.95);
 }

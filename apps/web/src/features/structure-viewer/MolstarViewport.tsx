@@ -1,32 +1,32 @@
 "use client";
 
 /**
- * Dedicated Mol* structure viewer boundary.
- *
- * All Mol* imports and WebGL canvas lifecycle management must remain isolated
- * inside `features/structure-viewer/` rather than coupled to unrelated components.
+ * Dedicated Mol* structure viewer boundary preserved for compatibility with `/structures`.
+ * Delegates rendering to the isolated `ProteinViewer` inside `features/structure-viewer/`.
  */
+
+import { DEMO_PROTEIN_CATALOG, findProteinById } from "@/data/mock-proteins";
+import { ProteinViewer } from "@/features/structure-viewer/ProteinViewer";
+import type { StructureType } from "@/types/api";
 
 interface MolstarViewportProps {
   pdbId?: string | null;
-  structureType?: "experimental" | "predicted" | "unknown";
+  structureType?: StructureType;
 }
 
 export function MolstarViewport({
   pdbId = null,
-  structureType = "unknown",
+  structureType = "experimental",
 }: MolstarViewportProps) {
+  const matched = (pdbId ? findProteinById(pdbId) : undefined) ?? DEMO_PROTEIN_CATALOG[0]!;
+  const proteinWithOverride = {
+    ...matched,
+    structureType,
+  };
+
   return (
-    <div className="flex h-80 flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-950/5 p-6 text-center">
-      <p className="text-sm font-semibold text-slate-900">Mol* 3D Structure Viewport Boundary</p>
-      <p className="mt-1 max-w-md text-xs text-slate-600">
-        {pdbId
-          ? `Ready to load ${structureType} structure ${pdbId} via Mol* plugin.`
-          : "Select an experimental (RCSB PDB) or predicted (AlphaFold DB) structure to initialize the Mol* canvas."}
-      </p>
-      <span className="mt-3 rounded bg-slate-200 px-2 py-0.5 font-mono text-[11px] text-slate-700">
-        structure_type: {structureType}
-      </span>
+    <div className="h-[540px] w-full overflow-hidden rounded border border-[#24262B] bg-[#050505]">
+      <ProteinViewer protein={proteinWithOverride} navigateOnModelClick={false} />
     </div>
   );
 }

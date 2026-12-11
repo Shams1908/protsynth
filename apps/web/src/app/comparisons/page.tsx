@@ -1,11 +1,15 @@
-﻿import { EmptyState } from "@/components/ui/EmptyState";
+import { EmptyState } from "@/components/ui/EmptyState";
 
 export default function Page() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-12">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">Cross-Protein Comparison</h1>
-        <p className="mt-1 text-sm text-slate-500">Compare constructs, expression hosts, and structural coverage across arbitrary proteins.</p>
+        <h1 className="text-xl font-semibold tracking-tight text-white">
+          Cross-Protein Comparison
+        </h1>
+        <p className="mt-1 text-sm text-zinc-400">
+          Compare constructs, expression hosts, and structural coverage across arbitrary proteins.
+        </p>
       </div>
       <EmptyState
         badge="Module Skeleton"
