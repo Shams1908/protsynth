@@ -2,10 +2,14 @@
 
 from app.ai.providers.base import (
     AIProvider,
+    EvidenceCitation,
+    StructuredFinding,
     StructuredResearchRequest,
     StructuredResearchResponse,
     UsageMetadata,
 )
+
+_MOCK_DISCLAIMER = "Mock provider output; replace with live Agnes provider in production."
 
 
 class MockAIProvider(AIProvider):
@@ -28,8 +32,27 @@ class MockAIProvider(AIProvider):
                 ),
                 cited_evidence_ids=[],
                 uncertainties=["No supporting evidence provided in request context."],
+                findings=[],
                 usage=UsageMetadata(prompt_tokens=0, completion_tokens=0, total_tokens=0),
             )
+
+        # One finding per supplied evidence item. The quote is the supplied
+        # excerpt verbatim, so the mock can never invent a quote or cite an
+        # evidence ID that was not in the request context.
+        findings = [
+            StructuredFinding(
+                statement=(
+                    f"Evidence item '{item.evidence_id}' was supplied for this question "
+                    "and has not been scientifically assessed."
+                ),
+                finding_type="supplied_evidence",
+                citations=[EvidenceCitation(evidence_id=item.evidence_id, quote=item.excerpt)],
+                uncertainties=[
+                    "Mock provider: no scientific conclusion is drawn from supplied evidence."
+                ],
+            )
+            for item in request.evidence_context
+        ]
 
         return StructuredResearchResponse(
             provider="mock",
@@ -39,6 +62,7 @@ class MockAIProvider(AIProvider):
                 f"for task '{request.task}'."
             ),
             cited_evidence_ids=cited_ids,
-            uncertainties=["Mock provider output; replace with live Agnes provider in production."],
+            uncertainties=[_MOCK_DISCLAIMER],
+            findings=findings,
             usage=UsageMetadata(prompt_tokens=0, completion_tokens=0, total_tokens=0),
         )

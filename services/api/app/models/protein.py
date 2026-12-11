@@ -29,6 +29,12 @@ class Protein(Base):
     gene_names: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
     annotations: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     source: Mapped[str] = mapped_column(String(64), default="unknown", nullable=False)
+    # Additive (Evidence Engine foundation): checksum of the canonical sequence
+    # and when the record was retrieved from its source. Nullable by design.
+    sequence_checksum: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    retrieved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )

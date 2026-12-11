@@ -15,6 +15,27 @@ class EvidenceContextItem(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class EvidenceCitation(BaseModel):
+    """A verbatim quote drawn from a supplied evidence item.
+
+    ``quote`` must appear in the cited item's excerpt; ``evidence_id`` must
+    reference an item that was actually supplied in the request context.
+    """
+
+    evidence_id: str
+    quote: str
+
+
+class StructuredFinding(BaseModel):
+    """A structured finding grounded strictly in supplied evidence."""
+
+    statement: str
+    finding_type: str
+    citations: list[EvidenceCitation] = Field(default_factory=list)
+    uncertainties: list[str] = Field(default_factory=list)
+
+
+
 class StructuredResearchRequest(BaseModel):
     """Structured input passed to an AI provider."""
 
@@ -38,6 +59,7 @@ class StructuredResearchResponse(BaseModel):
     summary: str
     cited_evidence_ids: list[str] = Field(default_factory=list)
     uncertainties: list[str] = Field(default_factory=list)
+    findings: list[StructuredFinding] = Field(default_factory=list)
     usage: UsageMetadata = Field(default_factory=UsageMetadata)
 
 

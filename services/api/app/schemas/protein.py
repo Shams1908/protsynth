@@ -21,6 +21,8 @@ class ProteinRead(ProteinBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
+    sequence_checksum: str | None = None
+    retrieved_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
 

@@ -1,19 +1,28 @@
 """Domain ORM models exported for Alembic metadata discovery."""
 
 from app.models.construct import Construct
+from app.models.dossier import Dossier, DossierEvidence
 from app.models.evidence import Evidence
+from app.models.finding import Finding
+from app.models.processing_run import ProcessingRun
 from app.models.protein import Protein
 from app.models.publication import Publication
 from app.models.residue_mapping import ResidueMapping
 from app.models.review_record import ReviewRecord
+from app.models.source_snapshot import SourceSnapshot
 from app.models.structure import Structure
 
 __all__ = [
     "Construct",
+    "Dossier",
+    "DossierEvidence",
     "Evidence",
+    "Finding",
+    "ProcessingRun",
     "Protein",
     "Publication",
     "ResidueMapping",
     "ReviewRecord",
+    "SourceSnapshot",
     "Structure",
 ]

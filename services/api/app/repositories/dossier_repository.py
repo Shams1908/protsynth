@@ -1,0 +1,45 @@
+"""Dossier repository: dossiers and their evidence sets."""
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.domain.enums import DossierStatus
+from app.models.dossier import Dossier, DossierEvidence
+from app.repositories.base import BaseRepository
+
+
+class DossierRepository(BaseRepository[Dossier]):
+    """Data access layer for dossiers and their (unique) evidence links."""
+
+    def __init__(self, session: Session) -> None:
+        super().__init__(session, Dossier)
+
+    def create(
+        self,
+        *,
+        protein_id: str,
+        research_question: str,
+        status: str = DossierStatus.OPEN.value,
+    ) -> Dossier:
+        dossier = Dossier(
+            protein_id=protein_id,
+            research_question=research_question,
+            status=status,
+        )
+        return self.add(dossier)
+
+    def add_evidence(self, dossier_id: str, evidence_id: str) -> DossierEvidence:
+        """Link one evidence record into a dossier's evidence set.
+
+        The unique (dossier_id, evidence_id) constraint rejects duplicates.
+        """
+        link = DossierEvidence(dossier_id=dossier_id, evidence_id=evidence_id)
+        return self.add(link)
+
+    def list_evidence(self, dossier_id: str) -> list[DossierEvidence]:
+        stmt = (
+            select(DossierEvidence)
+            .where(DossierEvidence.dossier_id == dossier_id)
+            .order_by(DossierEvidence.created_at, DossierEvidence.id)
+        )
+        return list(self.session.scalars(stmt).all())

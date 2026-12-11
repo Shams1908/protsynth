@@ -20,6 +20,15 @@ class BaseRepository(Generic[ModelT]):
     def get_by_id(self, entity_id: str) -> ModelT | None:
         return self.session.get(self.model, entity_id)
 
+    def add(self, entity: ModelT) -> ModelT:
+        """Stage a new entity and flush so Python-side defaults are populated.
+
+        The caller is responsible for committing (or rolling back) the session.
+        """
+        self.session.add(entity)
+        self.session.flush()
+        return entity
+
     def list_paginated(self, limit: int = 20, offset: int = 0) -> tuple[list[ModelT], int]:
         total = self.session.scalar(select(func.count()).select_from(self.model)) or 0
         stmt = select(self.model).limit(limit).offset(offset)

@@ -21,4 +21,8 @@ class ConstructRead(BaseModel):
     experimental_conditions: dict[str, Any] = Field(default_factory=dict)
     reported_outcome: str | None = None
     source_publication_id: str | None = None
+    coordinate_system: str | None = None
+    reference_sequence_checksum: str | None = None
+    mapping_status: str | None = None
+    provenance: dict[str, Any] | None = None
     created_at: datetime
