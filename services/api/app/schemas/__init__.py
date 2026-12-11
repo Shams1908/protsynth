@@ -24,7 +24,7 @@ from app.schemas.publication import PublicationRead
 from app.schemas.residue_mapping import ResidueMappingCreate, ResidueMappingRead
 from app.schemas.review_record import ReviewRecordRead
 from app.schemas.source_snapshot import SourceSnapshotCreate, SourceSnapshotRead
-from app.schemas.structure import StructureRead
+from app.schemas.structure import StructureCoordinatesRead, StructureRead
 
 __all__ = [
     "ConstructRead",
@@ -51,6 +51,7 @@ __all__ = [
     "ReviewRecordRead",
     "SourceSnapshotCreate",
     "SourceSnapshotRead",
+    "StructureCoordinatesRead",
     "StructureRead",
     "StructureType",
     "VerificationStatus",

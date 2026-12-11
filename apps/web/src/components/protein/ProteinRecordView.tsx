@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Frown, MessageSquareCode } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Frown, MessageSquareCode } from "lucide-react";
 
 import type { Protein } from "@/types/api";
 
@@ -191,6 +191,39 @@ export function ProteinRecordView({ protein }: { protein: Protein }) {
               ) : (
                 <p className="mt-2 text-xs text-zinc-500">No gene names recorded for this entry.</p>
               )}
+            </section>
+
+            <section className="ps-panel rounded p-4">
+              <h2 className="font-mono text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
+                Related Research
+              </h2>
+              <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                <Link
+                  href={`/dossiers?protein_id=${encodeURIComponent(protein.id)}`}
+                  className="flex items-center justify-between rounded border border-[#262930] bg-[#0B0B0B] px-3 py-2 text-xs text-zinc-200 transition-colors hover:border-[#DFFF00]/50 hover:text-[#DFFF00]"
+                >
+                  <span>Dossiers</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+                <Link
+                  href={`/evidence?entity_type=protein&entity_id=${encodeURIComponent(protein.id)}`}
+                  className="flex items-center justify-between rounded border border-[#262930] bg-[#0B0B0B] px-3 py-2 text-xs text-zinc-200 transition-colors hover:border-[#DFFF00]/50 hover:text-[#DFFF00]"
+                >
+                  <span>Evidence</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+                <Link
+                  href={`/structures?protein_id=${encodeURIComponent(protein.id)}`}
+                  className="flex items-center justify-between rounded border border-[#262930] bg-[#0B0B0B] px-3 py-2 text-xs text-zinc-200 transition-colors hover:border-[#DFFF00]/50 hover:text-[#DFFF00]"
+                >
+                  <span>Structures</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+              <p className="mt-2 text-[11px] leading-relaxed text-zinc-500">
+                Dossiers, evidence, and structures are separate persisted resources. Each page shows
+                only real records for this protein.
+              </p>
             </section>
 
             <section className="ps-panel rounded p-4">

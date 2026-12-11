@@ -27,6 +27,11 @@ const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
     label: "Analytics",
     matchPrefixes: ["/analytics", "/evidence", "/comparisons", "/review", "/batch"],
   },
+  {
+    href: "/dossiers",
+    label: "Dossiers",
+    matchPrefixes: ["/dossiers"],
+  },
   { href: "/about", label: "About" },
 ] as const;
 

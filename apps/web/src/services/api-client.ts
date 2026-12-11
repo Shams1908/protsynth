@@ -2,7 +2,10 @@ import { env } from "@/lib/env";
 import type {
   ApiErrorResponse,
   Construct,
+  Dossier,
+  DossierDetail,
   Evidence,
+  EvidenceListParams,
   HealthResponse,
   PaginatedResponse,
   Protein,
@@ -12,6 +15,7 @@ import type {
   ProteinSearchResponse,
   ReadinessResponse,
   Structure,
+  StructureCoordinates,
 } from "@/types/api";
 
 export class ApiClientError extends Error {
@@ -111,8 +115,56 @@ export class ProtSynthApiClient {
     return this.request<Structure>(`/api/v1/structures/${encodeURIComponent(structureId)}`);
   }
 
+  /** List persisted structures, optionally scoped to one protein UUID. */
+  listStructures(
+    proteinId: string | null,
+    limit = 20,
+    offset = 0
+  ): Promise<PaginatedResponse<Structure>> {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (proteinId) params.set("protein_id", proteinId);
+    return this.request<PaginatedResponse<Structure>>(`/api/v1/structures?${params.toString()}`);
+  }
+
+  /**
+   * Retrieve PDB coordinates for a persisted structure through the backend.
+   *
+   * The backend resolves the external PDB id from the persisted structure; the
+   * frontend never fetches RCSB directly and never supplies an arbitrary URL.
+   */
+  getStructureCoordinates(structureId: string): Promise<StructureCoordinates> {
+    return this.request<StructureCoordinates>(
+      `/api/v1/structures/${encodeURIComponent(structureId)}/coordinates`
+    );
+  }
+
   getEvidence(evidenceId: string): Promise<Evidence> {
     return this.request<Evidence>(`/api/v1/evidence/${encodeURIComponent(evidenceId)}`);
+  }
+
+  /** List evidence associated with a supported persisted entity (protein). */
+  listEvidence(params: EvidenceListParams): Promise<PaginatedResponse<Evidence>> {
+    const query = new URLSearchParams({
+      entity_type: params.entity_type,
+      entity_id: params.entity_id,
+      limit: String(params.limit ?? 20),
+      offset: String(params.offset ?? 0),
+    });
+    return this.request<PaginatedResponse<Evidence>>(`/api/v1/evidence?${query.toString()}`);
+  }
+
+  listDossiers(
+    limit = 20,
+    offset = 0,
+    proteinId?: string | null
+  ): Promise<PaginatedResponse<Dossier>> {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (proteinId) params.set("protein_id", proteinId);
+    return this.request<PaginatedResponse<Dossier>>(`/api/v1/dossiers?${params.toString()}`);
+  }
+
+  getDossier(dossierId: string): Promise<DossierDetail> {
+    return this.request<DossierDetail>(`/api/v1/dossiers/${encodeURIComponent(dossierId)}`);
   }
 }
 

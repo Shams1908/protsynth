@@ -37,10 +37,54 @@ import {
   COLOR_SCHEMES,
   hexToMolstarColorInt,
 } from "@/lib/chain-colors";
-import type { ProteinCatalogItem, ProteinHoverInfo } from "@/types/protsynth";
+import type { StructureType } from "@/types/api";
+import type { ProteinChainInfo, ProteinHoverInfo } from "@/types/protsynth";
+
+/**
+ * Minimal, factual metadata required to render a structure.
+ *
+ * `ProteinCatalogItem` (the demo catalog type) is a superset and remains
+ * accepted, but real persisted structures construct this from backend records
+ * only — never by fabricating catalog fields.
+ */
+export interface ViewerProteinMetadata {
+  id: string;
+  pdbId: string;
+  name: string;
+  shortName: string;
+  organism: string;
+  experimentalMethod: string;
+  resolutionAngstrom: number | null;
+  structureType: StructureType;
+  functionSummary: string;
+  chains: ProteinChainInfo[];
+}
+
+export interface ViewerCoordinates {
+  pdbText: string;
+  sourceLabel: string;
+}
+
+export type CoordinatesLoader = (
+  protein: ViewerProteinMetadata
+) => Promise<ViewerCoordinates>;
+
+/**
+ * Demo-only coordinate source.
+ *
+ * Synthetic coordinates are explicitly labelled and are never presented as a
+ * persisted scientific structure. Real structures supply their own loader that
+ * retrieves coordinates through the ProtSynth API.
+ */
+const demoCoordinatesLoader: CoordinatesLoader = async (protein) => ({
+  pdbText: generateFallbackPdbData(protein.pdbId, protein.chains),
+  sourceLabel: `Demo coordinates — synthetic, not a persisted structure (${protein.pdbId})`,
+});
 
 export interface ProteinViewerProps {
-  protein: ProteinCatalogItem;
+  protein: ViewerProteinMetadata;
+  /** Backend-mediated coordinate source. Defaults to explicitly-labelled demo coordinates. */
+  loadCoordinates?: CoordinatesLoader;
   navigateOnModelClick?: boolean;
   showTopInfoChip?: boolean;
   className?: string;
@@ -54,6 +98,7 @@ interface MolstarChainRefs {
 
 export function ProteinViewer({
   protein,
+  loadCoordinates,
   navigateOnModelClick = false,
   showTopInfoChip = true,
   className = "",
@@ -72,6 +117,8 @@ export function ProteinViewer({
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isLoadingStructure, setIsLoadingStructure] = useState<boolean>(true);
   const [structureSourceLabel, setStructureSourceLabel] = useState<string>("Initializing 3D Engine");
+  const [coordinateError, setCoordinateError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState<number>(0);
   const [hoverInfo, setHoverInfo] = useState<ProteinHoverInfo | null>(null);
   const [isRegionHovered, setIsRegionHovered] = useState<boolean>(false);
 
@@ -85,7 +132,8 @@ export function ProteinViewer({
   const chainRefsMapRef = useRef<Record<string, MolstarChainRefs>>({});
   const fallbackControllerRef = useRef<FallbackSceneController | null>(null);
   const navigateOnClickRef = useRef<boolean>(navigateOnModelClick);
-  const proteinRef = useRef<ProteinCatalogItem>(protein);
+  const proteinRef = useRef<ViewerProteinMetadata>(protein);
+  const loadCoordinatesRef = useRef<CoordinatesLoader>(loadCoordinates ?? demoCoordinatesLoader);
 
   useEffect(() => {
     navigateOnClickRef.current = navigateOnModelClick;
@@ -94,6 +142,10 @@ export function ProteinViewer({
   useEffect(() => {
     proteinRef.current = protein;
   }, [protein]);
+
+  useEffect(() => {
+    loadCoordinatesRef.current = loadCoordinates ?? demoCoordinatesLoader;
+  }, [loadCoordinates]);
 
   // Reset chain list & visibility when target protein changes
   useEffect(() => {
@@ -204,34 +256,30 @@ export function ProteinViewer({
 
     let cancelled = false;
     setIsLoadingStructure(true);
-
-    const loadCoordinateData = async (): Promise<{ pdbText: string; isLiveRcsb: boolean }> => {
-      const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 3200);
-      try {
-        const res = await fetch(
-          `https://files.rcsb.org/download/${encodeURIComponent(protein.pdbId.toUpperCase())}.pdb`,
-          { signal: controller.signal }
-        );
-        window.clearTimeout(timeout);
-        if (res.ok) {
-          const text = await res.text();
-          if (text.includes("ATOM  ")) {
-            return { pdbText: text, isLiveRcsb: true };
-          }
-        }
-      } catch {
-        window.clearTimeout(timeout);
-      }
-      return {
-        pdbText: generateFallbackPdbData(protein.pdbId, protein.chains),
-        isLiveRcsb: false,
-      };
-    };
+    setCoordinateError(null);
 
     const bootMolstarOrFallback = async () => {
-      const { pdbText, isLiveRcsb } = await loadCoordinateData();
+      let loaded: ViewerCoordinates;
+      try {
+        loaded = await loadCoordinatesRef.current(proteinRef.current);
+      } catch (err) {
+        if (cancelled) return;
+        setIsLoadingStructure(false);
+        setCoordinateError(
+          err instanceof Error ? err.message : "Unable to load structure coordinates."
+        );
+        return;
+      }
+
       if (cancelled) return;
+      if (!loaded.pdbText || !loaded.pdbText.includes("ATOM  ")) {
+        setIsLoadingStructure(false);
+        setCoordinateError("No valid structure coordinates were returned for this structure.");
+        return;
+      }
+
+      const pdbText = loaded.pdbText;
+      const sourceLabel = loaded.sourceLabel;
 
       // Clean up any previous renderer
       if (molstarPluginRef.current) {
@@ -470,11 +518,7 @@ export function ProteinViewer({
 
           if (!cancelled) {
             setIsAutoRotating(true);
-            setStructureSourceLabel(
-              isLiveRcsb
-                ? `Mol* WebGL • RCSB PDB (${protein.pdbId})`
-                : `Mol* WebGL • Bundled Demo Coordinates (${protein.pdbId})`
-            );
+            setStructureSourceLabel(sourceLabel);
             setIsLoadingStructure(false);
           }
           return;
@@ -518,11 +562,7 @@ export function ProteinViewer({
       fallbackControllerRef.current = fallbackCtrl;
       if (!cancelled) {
         setIsAutoRotating(true);
-        setStructureSourceLabel(
-          isLiveRcsb
-            ? `3D Ribbon Viewport • RCSB PDB (${protein.pdbId})`
-            : `3D Ribbon Viewport • Demo Coordinates (${protein.pdbId})`
-        );
+        setStructureSourceLabel(sourceLabel);
         setIsLoadingStructure(false);
       }
     };
@@ -544,9 +584,10 @@ export function ProteinViewer({
         fallbackControllerRef.current = null;
       }
     };
-    // We intentionally re-initialize when `protein.id` changes; colour scheme updates run in place below.
+    // We intentionally re-initialize when `protein.id` changes or the researcher retries;
+    // colour scheme updates run in place below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [protein.id]);
+  }, [protein.id, loadAttempt]);
 
   // Apply colour scheme updates dynamically without reloading the entire PDB trajectory
   useEffect(() => {
@@ -724,6 +765,26 @@ export function ProteinViewer({
           <p className="mt-3 font-mono text-xs uppercase tracking-widest text-zinc-400">
             Loading {protein.pdbId} Coordinates...
           </p>
+        </div>
+      )}
+
+      {/* Coordinate Load Error — never silently substituted with synthetic data */}
+      {coordinateError && !isLoadingStructure && (
+        <div
+          role="alert"
+          className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#050505]/90 px-6 text-center"
+        >
+          <p className="font-mono text-[11px] uppercase tracking-widest text-rose-300">
+            Structure coordinates unavailable
+          </p>
+          <p className="mt-2 max-w-md text-xs leading-relaxed text-zinc-400">{coordinateError}</p>
+          <button
+            type="button"
+            onClick={() => setLoadAttempt((attempt) => attempt + 1)}
+            className="mt-4 rounded border border-[#2A2D35] bg-[#15171B] px-3 py-1.5 font-mono text-xs text-zinc-200 transition-colors hover:border-[#DFFF00]/50 hover:text-[#DFFF00]"
+          >
+            Retry
+          </button>
         </div>
       )}
 

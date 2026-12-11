@@ -23,10 +23,17 @@ router = APIRouter(prefix="/dossiers", tags=["dossiers"])
 def list_dossiers(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    protein_id: str | None = Query(
+        default=None,
+        description="Optional internal protein UUID filter.",
+    ),
     repo: DossierRepository = Depends(get_dossier_repository),
 ) -> PaginatedResponse[DossierRead]:
-    """List persisted dossiers (deterministic order; no evidence loading)."""
-    items, total = repo.list_paginated(limit=limit, offset=offset)
+    """List persisted dossiers (deterministic order; no evidence loading).
+
+    An optional ``protein_id`` scopes the listing to one persisted protein.
+    """
+    items, total = repo.list_paginated(limit=limit, offset=offset, protein_id=protein_id)
     return PaginatedResponse[DossierRead](
         items=[DossierRead.model_validate(item) for item in items],
         total=total,

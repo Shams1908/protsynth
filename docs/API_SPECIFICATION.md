@@ -15,17 +15,20 @@ The machine-readable OpenAPI 3.1 specification is exported from FastAPI to `pack
 - `POST /api/v1/proteins/search` — Federated protein search. Returns persisted matches plus non-persisted external (UniProt) `external_candidates`; **search never persists**. The external index is consulted only when the local store yields no match.
 - `POST /api/v1/proteins/ingest` — Retrieve and persist one protein by external accession through the P2 ingestion service (atomic; reports `created` / `updated` / `unchanged` and snapshot creation).
 - `GET /api/v1/proteins/{protein_id}` — Fetch protein by internal UUID (`404 NOT_FOUND` if absent).
-- `GET /api/v1/dossiers` — Paginated list of persisted dossiers (deterministic order).
+- `GET /api/v1/dossiers` — Paginated list of persisted dossiers (deterministic order). Optional `protein_id` filter scopes the listing to one persisted protein.
 - `GET /api/v1/dossiers/{dossier_id}` — Fetch a dossier by internal UUID with its evidence references (`404 NOT_FOUND` if absent).
 - `GET /api/v1/constructs/{construct_id}` — Fetch construct by internal UUID (`404 NOT_FOUND` if absent).
+- `GET /api/v1/structures` — Paginated list of persisted structures (deterministic order). Optional `protein_id` filter scopes the listing to one persisted protein.
 - `GET /api/v1/structures/{structure_id}` — Fetch structure by internal UUID (`404 NOT_FOUND` if absent).
+- `GET /api/v1/structures/{structure_id}/coordinates` — Retrieve PDB coordinates for a persisted structure through the RCSB integration. The external PDB id is resolved from the persisted record; no client-supplied URL is accepted. Errors distinguish not-found (`404`), unavailable external structure (`404`), upstream timeout (`504`), and integration/invalid-data failures (`502`).
+- `GET /api/v1/evidence?entity_type=protein&entity_id={uuid}` — Paginated evidence associated with a supported persisted entity. `protein` is the only supported discriminator today; unsupported types return `422 UNSUPPORTED_ENTITY_TYPE`.
 - `GET /api/v1/evidence/{evidence_id}` — Fetch evidence record by internal UUID (`404 NOT_FOUND` if absent).
 
 Search and ingestion are deliberately distinct operations: search is read-only
 and never writes; accession-specific ingestion is the only API path that
-retrieves from an external source and persists. Only UniProt is wired as an
-external source; Europe PMC/PubMed, RCSB PDB, AlphaFold DB, and PDBe-SIFTS
-remain unimplemented.
+retrieves an external source payload and persists it. Only UniProt is wired for
+protein retrieval; RCSB PDB is wired for read-only coordinate retrieval. Europe
+PMC/PubMed, AlphaFold DB, and PDBe-SIFTS remain unimplemented.
 
 ### Planned, not implemented
 

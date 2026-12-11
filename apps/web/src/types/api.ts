@@ -133,6 +133,19 @@ export interface Structure {
   chain_id: string | null;
   sequence_coverage: number | null;
   structure_url: string | null;
+  provenance: Record<string, unknown> | null;
+}
+
+export interface StructureCoordinates {
+  structure_id: string;
+  protein_id: string;
+  pdb_id: string;
+  format: string;
+  coordinates: string;
+  source: string;
+  source_url: string | null;
+  retrieved_at: string;
+  provenance: Record<string, unknown> | null;
 }
 
 export interface Evidence {
@@ -146,4 +159,38 @@ export interface Evidence {
   confidence: number | null;
   verification_status: VerificationStatus;
   provenance: Record<string, unknown>;
+}
+
+/** Entity types the backend supports for evidence listing. */
+export type EvidenceEntityType = "protein";
+
+export interface EvidenceListParams {
+  entity_type: EvidenceEntityType;
+  entity_id: string;
+  limit?: number;
+  offset?: number;
+}
+
+/** Dossier lifecycle state returned by the backend. */
+export type DossierStatus = "open" | "closed";
+
+export interface Dossier {
+  id: string;
+  protein_id: string;
+  research_question: string;
+  status: DossierStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Append-only reference linking one evidence record into a dossier's evidence set. */
+export interface DossierEvidence {
+  id: string;
+  dossier_id: string;
+  evidence_id: string;
+  created_at: string;
+}
+
+export interface DossierDetail extends Dossier {
+  evidence: DossierEvidence[];
 }

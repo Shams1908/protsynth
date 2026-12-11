@@ -31,3 +31,13 @@ def test_openapi_contract_exposes_phase_2b_routes() -> None:
     assert "ProteinIngestionResponse" in schema["components"]["schemas"]
     assert "ProteinSearchResponse" in schema["components"]["schemas"]
     assert "DossierDetailRead" in schema["components"]["schemas"]
+
+
+def test_openapi_contract_exposes_wave_2_routes() -> None:
+    schema = create_app().openapi()
+    paths = schema["paths"]
+    assert "/api/v1/evidence" in paths
+    assert "/api/v1/evidence/{evidence_id}" in paths
+    assert "/api/v1/structures" in paths
+    assert "/api/v1/structures/{structure_id}/coordinates" in paths
+    assert "StructureCoordinatesRead" in schema["components"]["schemas"]

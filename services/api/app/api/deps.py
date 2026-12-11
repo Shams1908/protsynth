@@ -10,12 +10,15 @@ from app.ai.providers.base import AIProvider
 from app.ai.providers.mock_provider import MockAIProvider
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
+from app.integrations.rcsb.client import RcsbPdbClient
 from app.integrations.uniprot.client import UniProtClient
 from app.modules.proteins.service import ProteinIngestionService, ProteinSearchService
+from app.modules.structures.service import StructureCoordinateService
 from app.pipelines.ingestion.protein_ingestion import ProteinIngestionPipeline
 from app.pipelines.normalization.protein_normalizer import ProteinNormalizer
 from app.repositories.dossier_repository import DossierRepository
 from app.repositories.protein_repository import ProteinRepository
+from app.repositories.structure_repository import StructureRepository
 
 
 def get_db_session() -> Generator[Session, None, None]:
@@ -82,3 +85,22 @@ def get_protein_search_service(
 ) -> ProteinSearchService:
     """Build the read-only federated protein search service."""
     return ProteinSearchService(repository=repository, pipeline=pipeline)
+
+
+def get_rcsb_client() -> RcsbPdbClient:
+    """Build an RCSB PDB client per request (no global mutable HTTP client)."""
+    settings = get_settings()
+    return RcsbPdbClient(timeout_seconds=settings.http_timeout_seconds)
+
+
+def get_structure_repository(db: Session = Depends(get_db_session)) -> StructureRepository:
+    """Build a structure repository bound to the request session."""
+    return StructureRepository(db)
+
+
+def get_structure_coordinate_service(
+    db: Session = Depends(get_db_session),
+    client: RcsbPdbClient = Depends(get_rcsb_client),
+) -> StructureCoordinateService:
+    """Compose the structure-coordinate service from its P2/P3 dependencies."""
+    return StructureCoordinateService(repository=StructureRepository(db), client=client)

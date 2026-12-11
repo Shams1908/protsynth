@@ -290,7 +290,7 @@
           "dossiers"
         ],
         "summary": "List research dossiers",
-        "description": "List persisted dossiers (deterministic order; no evidence loading).",
+        "description": "List persisted dossiers (deterministic order; no evidence loading).\n\nAn optional ``protein_id`` scopes the listing to one persisted protein.",
         "operationId": "list_dossiers_api_v1_dossiers_get",
         "parameters": [
           {
@@ -315,6 +315,24 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "protein_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional internal protein UUID filter.",
+              "title": "Protein Id"
+            },
+            "description": "Optional internal protein UUID filter."
           }
         ],
         "responses": {
@@ -446,6 +464,81 @@
         }
       }
     },
+    "/api/v1/structures": {
+      "get": {
+        "tags": [
+          "structures"
+        ],
+        "summary": "List persisted structures",
+        "description": "List persisted structures (deterministic order; optional protein scope).",
+        "operationId": "list_structures_api_v1_structures_get",
+        "parameters": [
+          {
+            "name": "protein_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional internal protein UUID filter.",
+              "title": "Protein Id"
+            },
+            "description": "Optional internal protein UUID filter."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_StructureRead_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/structures/{structure_id}": {
       "get": {
         "tags": [
@@ -494,6 +587,160 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/structures/{structure_id}/coordinates": {
+      "get": {
+        "tags": [
+          "structures"
+        ],
+        "summary": "Retrieve backend-mediated coordinates for a persisted structure",
+        "description": "Resolve the persisted structure's PDB id and retrieve coordinates via RCSB.\n\nThe external identifier is taken from the persisted record; the request never\ncarries an arbitrary URL.",
+        "operationId": "get_structure_coordinates_api_v1_structures__structure_id__coordinates_get",
+        "parameters": [
+          {
+            "name": "structure_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Structure Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructureCoordinatesRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        }
+      }
+    },
+    "/api/v1/evidence": {
+      "get": {
+        "tags": [
+          "evidence"
+        ],
+        "summary": "List claim-level evidence for a supported persisted entity",
+        "description": "Return only evidence genuinely associated with the requested entity.\n\nThe ``(entity_type, entity_id)`` discriminator is the existing evidence\nrelationship; unsupported entity types are rejected rather than inferred.",
+        "operationId": "list_evidence_api_v1_evidence_get",
+        "parameters": [
+          {
+            "name": "entity_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Entity discriminator, e.g. 'protein'.",
+              "title": "Entity Type"
+            },
+            "description": "Entity discriminator, e.g. 'protein'."
+          },
+          {
+            "name": "entity_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Internal UUID of the associated persisted entity.",
+              "title": "Entity Id"
+            },
+            "description": "Internal UUID of the associated persisted entity."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_EvidenceRead_"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -1041,6 +1288,37 @@
         ],
         "title": "PaginatedResponse[DossierRead]"
       },
+      "PaginatedResponse_EvidenceRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "PaginatedResponse[EvidenceRead]"
+      },
       "PaginatedResponse_ProteinRead_": {
         "properties": {
           "items": {
@@ -1071,6 +1349,37 @@
           "offset"
         ],
         "title": "PaginatedResponse[ProteinRead]"
+      },
+      "PaginatedResponse_StructureRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StructureRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "PaginatedResponse[StructureRead]"
       },
       "ProteinIngestionRequest": {
         "properties": {
@@ -1388,6 +1697,77 @@
           "ai_provider"
         ],
         "title": "ReadinessResponse"
+      },
+      "StructureCoordinatesRead": {
+        "properties": {
+          "structure_id": {
+            "type": "string",
+            "title": "Structure Id"
+          },
+          "protein_id": {
+            "type": "string",
+            "title": "Protein Id"
+          },
+          "pdb_id": {
+            "type": "string",
+            "title": "Pdb Id"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format",
+            "description": "Coordinate serialization format.",
+            "default": "pdb"
+          },
+          "coordinates": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Coordinates",
+            "description": "Raw coordinate file text."
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "retrieved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Retrieved At"
+          },
+          "provenance": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provenance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "structure_id",
+          "protein_id",
+          "pdb_id",
+          "coordinates",
+          "source",
+          "retrieved_at"
+        ],
+        "title": "StructureCoordinatesRead",
+        "description": "Coordinates retrieved through the backend for one persisted structure.\n\nThe internal ``structure_id``/``protein_id`` identify ProtSynth resources;\n``pdb_id`` is the external RCSB identifier and is kept separate from them."
       },
       "StructureRead": {
         "properties": {

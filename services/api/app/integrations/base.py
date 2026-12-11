@@ -11,7 +11,7 @@ from typing import Any
 
 import httpx
 
-from app.core.exceptions import ExternalIntegrationError
+from app.core.exceptions import ExternalIntegrationError, UpstreamTimeoutError
 
 __all__ = ["ScientificIntegrationClient"]
 
@@ -36,20 +36,31 @@ class ScientificIntegrationClient:
     async def _get_response(
         self, path: str, params: dict[str, Any] | None = None
     ) -> httpx.Response:
-        """Perform a GET request, translating transport failures to domain errors.
+        """Perform a GET request against this client's base URL."""
+        return await self._get_response_absolute(self._build_url(path), params=params)
+
+    async def _get_response_absolute(
+        self, url: str, params: dict[str, Any] | None = None
+    ) -> httpx.Response:
+        """Perform a GET request against an already-built absolute URL.
+
+        Used by integrations whose resources live on a different host than the
+        metadata base URL (e.g. RCSB PDB coordinate files). Callers must build
+        the URL from a validated, source-owned identifier; never from client
+        input.
 
         HTTP *status* errors are **not** raised here: callers inspect
         ``response.status_code`` so that a missing record (404) can be handled
-        distinctly from a genuine failure.
+        distinctly from a genuine failure. Transport failures and timeouts are
+        translated to domain errors.
         """
-        url = self._build_url(path)
         try:
             async with httpx.AsyncClient(
                 timeout=self.timeout_seconds, transport=self._transport
             ) as client:
                 return await client.get(url, params=params)
         except httpx.TimeoutException as exc:
-            raise ExternalIntegrationError(
+            raise UpstreamTimeoutError(
                 self.source_name, f"Request timed out after {self.timeout_seconds}s"
             ) from exc
         except httpx.HTTPError as exc:

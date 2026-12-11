@@ -1,6 +1,6 @@
 """Dossier repository: dossiers and their evidence sets."""
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.domain.enums import DossierStatus
@@ -44,8 +44,32 @@ class DossierRepository(BaseRepository[Dossier]):
         )
         return list(self.session.scalars(stmt).all())
 
-    def list_paginated(self, limit: int = 20, offset: int = 0) -> tuple[list[Dossier], int]:
-        """Chronological, deterministic listing (created_at then id)."""
-        return super().list_paginated(
-            limit=limit, offset=offset, order_by=(Dossier.created_at, Dossier.id)
+    def list_paginated(
+        self,
+        limit: int = 20,
+        offset: int = 0,
+        protein_id: str | None = None,
+    ) -> tuple[list[Dossier], int]:
+        """Chronological, deterministic listing (created_at then id).
+
+        An optional ``protein_id`` filter uses the existing dossier→protein
+        foreign key, supporting a protein-scoped dossier view without adding a
+        new relationship.
+        """
+        if protein_id is None:
+            return super().list_paginated(
+                limit=limit, offset=offset, order_by=(Dossier.created_at, Dossier.id)
+            )
+
+        filters = [Dossier.protein_id == protein_id]
+        total = self.session.scalar(
+            select(func.count()).select_from(Dossier).where(*filters)
         )
+        stmt = (
+            select(Dossier)
+            .where(*filters)
+            .order_by(Dossier.created_at, Dossier.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(self.session.scalars(stmt).all()), int(total or 0)
