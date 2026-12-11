@@ -21,29 +21,29 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   if (rows.length === 0) {
     return (
-      <div className="rounded-md border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
+      <div className="rounded border border-dashed border-[#2A2D34] bg-[#0B0B0B] px-4 py-8 text-center text-sm text-zinc-400">
         {emptyMessage}
       </div>
     );
   }
 
   return (
-    <div className="overflow-x-auto rounded-md border border-slate-200">
-      <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-        <thead className="bg-slate-50 text-xs font-medium uppercase tracking-wider text-slate-500">
+    <div className="overflow-x-auto rounded border border-[#24262B]">
+      <table className="min-w-full divide-y divide-[#222429] text-left text-sm">
+        <thead className="bg-[#0B0B0B] font-mono text-[11px] font-medium uppercase tracking-wider text-zinc-400">
           <tr>
             {columns.map((col) => (
-              <th key={col.key} className="px-4 py-2.5">
+              <th key={col.key} className="px-4 py-3">
                 {col.header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100 bg-white">
+        <tbody className="divide-y divide-[#1A1C20] bg-[#101010]">
           {rows.map((row) => (
-            <tr key={rowKey(row)} className="hover:bg-slate-50">
+            <tr key={rowKey(row)} className="transition-colors hover:bg-[#16171A]">
               {columns.map((col) => (
-                <td key={col.key} className="whitespace-nowrap px-4 py-3 text-slate-700">
+                <td key={col.key} className="whitespace-nowrap px-4 py-3 text-zinc-200">
                   {col.render(row)}
                 </td>
               ))}

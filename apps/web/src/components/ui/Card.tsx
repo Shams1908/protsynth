@@ -5,17 +5,25 @@ interface CardProps {
   subtitle?: string;
   children: ReactNode;
   className?: string;
+  badge?: string;
 }
 
-export function Card({ title, subtitle, children, className = "" }: CardProps) {
+export function Card({ title, subtitle, children, className = "", badge }: CardProps) {
   return (
     <section
-      className={`rounded-lg border border-slate-200 bg-white p-5 shadow-sm ${className}`}
+      className={`rounded border border-[#24262B] bg-[#101010]/90 p-5 backdrop-blur-sm ${className}`}
     >
-      {(title || subtitle) && (
-        <header className="mb-4 border-b border-slate-100 pb-3">
-          {title && <h2 className="text-sm font-semibold text-slate-900">{title}</h2>}
-          {subtitle && <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>}
+      {(title || subtitle || badge) && (
+        <header className="mb-4 flex items-start justify-between gap-3 border-b border-[#1E2024] pb-3">
+          <div>
+            {title && <h2 className="text-sm font-semibold tracking-wide text-zinc-100">{title}</h2>}
+            {subtitle && <p className="mt-0.5 text-xs text-zinc-400">{subtitle}</p>}
+          </div>
+          {badge && (
+            <span className="shrink-0 rounded border border-[#DFFF00]/30 bg-[#DFFF00]/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[#DFFF00]">
+              {badge}
+            </span>
+          )}
         </header>
       )}
       {children}
