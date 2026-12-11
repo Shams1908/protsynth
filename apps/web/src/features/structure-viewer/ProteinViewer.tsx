@@ -41,6 +41,7 @@ import type { ProteinCatalogItem, ProteinHoverInfo } from "@/types/protsynth";
 
 export interface ProteinViewerProps {
   protein: ProteinCatalogItem;
+  structureUrl?: string | null;
   navigateOnModelClick?: boolean;
   showTopInfoChip?: boolean;
   className?: string;
@@ -54,6 +55,7 @@ interface MolstarChainRefs {
 
 export function ProteinViewer({
   protein,
+  structureUrl = null,
   navigateOnModelClick = false,
   showTopInfoChip = true,
   className = "",
@@ -206,22 +208,29 @@ export function ProteinViewer({
     setIsLoadingStructure(true);
 
     const loadCoordinateData = async (): Promise<{ pdbText: string; isLiveRcsb: boolean }> => {
-      const controller = new AbortController();
-      const timeout = window.setTimeout(() => controller.abort(), 3200);
-      try {
-        const res = await fetch(
-          `https://files.rcsb.org/download/${encodeURIComponent(protein.pdbId.toUpperCase())}.pdb`,
-          { signal: controller.signal }
-        );
-        window.clearTimeout(timeout);
-        if (res.ok) {
-          const text = await res.text();
-          if (text.includes("ATOM  ")) {
-            return { pdbText: text, isLiveRcsb: true };
+      const isFourCharPdbCode = /^[A-Za-z0-9]{4}$/.test(protein.pdbId.trim());
+      const candidateUrl =
+        structureUrl && structureUrl.trim().length > 0
+          ? structureUrl.trim()
+          : isFourCharPdbCode
+            ? `https://files.rcsb.org/download/${encodeURIComponent(protein.pdbId.trim().toUpperCase())}.pdb`
+            : null;
+
+      if (candidateUrl) {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 3200);
+        try {
+          const res = await fetch(candidateUrl, { signal: controller.signal });
+          window.clearTimeout(timeout);
+          if (res.ok) {
+            const text = await res.text();
+            if (text.includes("ATOM  ")) {
+              return { pdbText: text, isLiveRcsb: true };
+            }
           }
+        } catch {
+          window.clearTimeout(timeout);
         }
-      } catch {
-        window.clearTimeout(timeout);
       }
       return {
         pdbText: generateFallbackPdbData(protein.pdbId, protein.chains),
@@ -544,9 +553,9 @@ export function ProteinViewer({
         fallbackControllerRef.current = null;
       }
     };
-    // We intentionally re-initialize when `protein.id` changes; colour scheme updates run in place below.
+    // We intentionally re-initialize when target identity or explicit structure coordinates change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [protein.id]);
+  }, [protein.id, protein.pdbId, structureUrl]);
 
   // Apply colour scheme updates dynamically without reloading the entire PDB trajectory
   useEffect(() => {

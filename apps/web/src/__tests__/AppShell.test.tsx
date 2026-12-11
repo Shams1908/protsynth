@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("AppShell", () => {
-  it("renders fixed top navigation links, chatbot shortcut, and child content", () => {
+  it("renders fixed top navigation links (including Dossiers), chatbot shortcut, and child content", () => {
     render(
       <AppShell>
         <div>Dashboard Content</div>
@@ -18,10 +18,13 @@ describe("AppShell", () => {
     expect(screen.getByText("ProtSynth")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "Explore" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Dossiers" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Chat" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Analytics" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "About" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Open ProtSynth AI Chat Console/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /Open ProtSynth AI Chat Console/i })
+    ).toBeInTheDocument();
     expect(screen.getByText("Dashboard Content")).toBeInTheDocument();
   });
 });

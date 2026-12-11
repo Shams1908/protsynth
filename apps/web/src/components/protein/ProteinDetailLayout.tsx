@@ -1,36 +1,55 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+} from "react";
 
 import { ProteinInfoPanel } from "@/components/protein/ProteinInfoPanel";
 import { ResizableDivider } from "@/components/protein/ResizableDivider";
+import { mapBackendProteinToViewerTarget } from "@/features/proteins/api/protein-api";
 import { ProteinViewer } from "@/features/structure-viewer/ProteinViewer";
-import type { ProteinCatalogItem } from "@/types/protsynth";
+import { useStructure } from "@/features/structures/hooks/useStructure";
+import type { Protein } from "@/types/api";
 
 const MIN_LEFT_PERCENT = 28;
 const MAX_LEFT_PERCENT = 72;
 
 interface ProteinDetailLayoutProps {
-  protein: ProteinCatalogItem;
-  isFallbackRecord?: boolean;
-  requestedId?: string;
+  protein: Protein;
+  resolvedVia?: "direct_id" | "search_lookup" | "list_lookup" | null;
+  initialStructureId?: string | null;
 }
 
 /**
- * Two-panel Protein Detail Workstation with smooth mouse/touch draggable ResizableDivider.
- *
- * - Initial split: 50% Information Panel / 50% 3D Protein Viewer.
- * - Dragging left increases the 3D viewer width.
- * - Dragging right increases the information panel width.
+ * Two-panel Protein Detail Workstation consuming a real backend `Protein` record
+ * (`GET /api/v1/proteins/{id}`) and optional `Structure` metadata (`GET /api/v1/structures/{id}`),
+ * paired with the draggable `ResizableDivider` and isolated Mol* 3D `ProteinViewer`.
  */
 export function ProteinDetailLayout({
   protein,
-  isFallbackRecord = false,
-  requestedId,
+  resolvedVia = null,
+  initialStructureId = null,
 }: ProteinDetailLayoutProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [leftWidthPercent, setLeftWidthPercent] = useState<number>(50);
   const [isDragging, setIsDragging] = useState<boolean>(false);
+
+  const {
+    structure,
+    isLoading: isStructureLoading,
+    error: structureError,
+    fetchById: fetchStructureById,
+  } = useStructure(initialStructureId);
+
+  const viewerTarget = useMemo(
+    () => mapBackendProteinToViewerTarget(protein, structure),
+    [protein, structure]
+  );
 
   const clampPercent = (value: number): number =>
     Math.min(MAX_LEFT_PERCENT, Math.max(MIN_LEFT_PERCENT, value));
@@ -88,8 +107,11 @@ export function ProteinDetailLayout({
       >
         <ProteinInfoPanel
           protein={protein}
-          isFallbackRecord={isFallbackRecord}
-          requestedId={requestedId}
+          resolvedVia={resolvedVia}
+          activeStructure={structure}
+          isStructureLoading={isStructureLoading}
+          structureErrorMsg={structureError ? structureError.message : null}
+          onLoadStructureById={(id) => void fetchStructureById(id)}
         />
       </div>
 
@@ -111,7 +133,8 @@ export function ProteinDetailLayout({
         className="relative h-[480px] min-w-0 flex-1 bg-[#050505] lg:h-full lg:overflow-hidden"
       >
         <ProteinViewer
-          protein={protein}
+          protein={viewerTarget}
+          structureUrl={structure?.structure_url ?? null}
           navigateOnModelClick={false}
           showTopInfoChip={true}
         />

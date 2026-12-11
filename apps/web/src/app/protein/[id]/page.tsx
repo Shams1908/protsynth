@@ -1,5 +1,4 @@
-import { ProteinDetailLayout } from "@/components/protein/ProteinDetailLayout";
-import { DEMO_PROTEIN_CATALOG, findProteinById } from "@/data/mock-proteins";
+import { ProteinDetailView } from "@/features/proteins/components/ProteinDetailView";
 
 export default async function ProteinDetailRoute({
   params,
@@ -7,17 +6,5 @@ export default async function ProteinDetailRoute({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const decodedId = decodeURIComponent(id);
-  const matched = findProteinById(decodedId);
-
-  const protein = matched ?? DEMO_PROTEIN_CATALOG[0]!;
-  const isFallback = !matched;
-
-  return (
-    <ProteinDetailLayout
-      protein={protein}
-      isFallbackRecord={isFallback}
-      requestedId={decodedId}
-    />
-  );
+  return <ProteinDetailView identifier={decodeURIComponent(id)} />;
 }

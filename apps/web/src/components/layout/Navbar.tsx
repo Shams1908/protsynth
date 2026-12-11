@@ -18,6 +18,11 @@ const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
     matchPrefixes: ["/explore", "/protein", "/proteins", "/structures"],
   },
   {
+    href: "/dossiers",
+    label: "Dossiers",
+    matchPrefixes: ["/dossiers"],
+  },
+  {
     href: "/chat",
     label: "Chat",
     matchPrefixes: ["/chat", "/copilot"],
@@ -73,7 +78,7 @@ export function Navbar() {
 
       {/* Center: Primary Workstation Navigation */}
       <nav
-        className="flex items-center gap-1 sm:gap-2"
+        className="flex items-center gap-1 sm:gap-1.5"
         aria-label="Primary Navigation"
       >
         {PRIMARY_NAV_ITEMS.map((item) => {
@@ -83,7 +88,7 @@ export function Navbar() {
               key={item.href}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={`relative rounded px-3 py-1.5 text-xs font-medium tracking-wide transition-colors sm:px-3.5 sm:text-sm ${
+              className={`relative rounded px-2.5 py-1.5 text-xs font-medium tracking-wide transition-colors sm:px-3 sm:text-sm ${
                 active
                   ? "text-[#DFFF00]"
                   : "text-zinc-400 hover:bg-[#121212] hover:text-zinc-100"
@@ -114,7 +119,7 @@ export function Navbar() {
         <Link
           href="/settings"
           aria-label="Workspace Settings & Profile"
-          title="Settings & Workspace Configuration"
+          title="Settings & Backend Health"
           className={`flex h-8 w-8 items-center justify-center rounded border transition-colors ${
             pathname.startsWith("/settings")
               ? "border-[#DFFF00]/60 bg-[#DFFF00]/10 text-[#DFFF00]"
