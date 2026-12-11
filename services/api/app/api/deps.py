@@ -11,9 +11,11 @@ from app.ai.providers.mock_provider import MockAIProvider
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.integrations.uniprot.client import UniProtClient
-from app.modules.proteins.service import ProteinIngestionService
+from app.modules.proteins.service import ProteinIngestionService, ProteinSearchService
 from app.pipelines.ingestion.protein_ingestion import ProteinIngestionPipeline
 from app.pipelines.normalization.protein_normalizer import ProteinNormalizer
+from app.repositories.dossier_repository import DossierRepository
+from app.repositories.protein_repository import ProteinRepository
 
 
 def get_db_session() -> Generator[Session, None, None]:
@@ -62,3 +64,21 @@ def get_protein_ingestion_service(
 ) -> ProteinIngestionService:
     """Build the P2 ingestion service bound to the request session and pipeline."""
     return ProteinIngestionService(session=db, pipeline=pipeline)
+
+
+def get_protein_repository(db: Session = Depends(get_db_session)) -> ProteinRepository:
+    """Build a protein repository bound to the request session."""
+    return ProteinRepository(db)
+
+
+def get_dossier_repository(db: Session = Depends(get_db_session)) -> DossierRepository:
+    """Build a dossier repository bound to the request session."""
+    return DossierRepository(db)
+
+
+def get_protein_search_service(
+    repository: ProteinRepository = Depends(get_protein_repository),
+    pipeline: ProteinIngestionPipeline = Depends(get_protein_ingestion_pipeline),
+) -> ProteinSearchService:
+    """Build the read-only federated protein search service."""
+    return ProteinSearchService(repository=repository, pipeline=pipeline)

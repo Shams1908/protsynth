@@ -1,4 +1,4 @@
-﻿"""Protein ingestion orchestration and persistence (P2 Phase 2A).
+﻿"""Protein ingestion and search orchestration (P2).
 
 Ownership: P2 — Backend foundation.
 
@@ -9,6 +9,9 @@ persists the normalized protein through
 :class:`~app.repositories.protein_repository.ProteinRepository`, records a
 :class:`~app.models.source_snapshot.SourceSnapshot` for provenance, and owns the
 database transaction (commit on success, rollback on failure).
+
+It also provides read-only federated *search* orchestration
+(:class:`ProteinSearchService`), which never persists.
 
 It performs no HTTP, no FASTA parsing, no sequence normalization and no
 checksumming — those remain P3 responsibilities.
@@ -28,6 +31,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ProtSynthError
+from app.models.protein import Protein
 from app.models.source_snapshot import SourceSnapshot
 from app.pipelines.ingestion.protein_ingestion import ProteinIngestionPipeline
 from app.pipelines.normalization.protein_normalizer import NormalizedProteinRecord
@@ -42,6 +46,8 @@ __all__ = [
     "ProteinIngestionService",
     "ProteinNormalizationError",
     "ProteinNotFoundError",
+    "ProteinSearchOutcome",
+    "ProteinSearchService",
     "SourceProvenance",
     "extract_provenance",
     "source_content_hash",
@@ -356,3 +362,54 @@ class ProteinIngestionService:
             payload=record.model_dump(),
         )
         return snapshot, True
+
+
+@dataclass(frozen=True)
+class ProteinSearchOutcome:
+    """Read-only local search result plus any non-persisted external candidates."""
+
+    proteins: list[Protein]
+    total: int
+    candidates: list[NormalizedProteinRecord]
+
+
+class ProteinSearchService:
+    """Federated, read-only protein search.
+
+    Search is deliberately distinct from ingestion: it **never persists**.
+    Persisted proteins are matched from the local repository; when (and only
+    when) the local store yields no match, the existing P3 pipeline is consulted
+    for external candidates. Candidates carry no internal identity and are
+    returned separately, so external matches are never fabricated into database
+    records.
+    """
+
+    def __init__(
+        self,
+        repository: ProteinRepository,
+        pipeline: ProteinIngestionPipeline,
+    ) -> None:
+        self._repository = repository
+        self._pipeline = pipeline
+
+    async def search(
+        self,
+        *,
+        query: str,
+        organism: str | None,
+        limit: int,
+        offset: int,
+    ) -> ProteinSearchOutcome:
+        proteins, total = self._repository.search_local_paginated(
+            query, organism=organism, limit=limit, offset=offset
+        )
+
+        candidates: list[NormalizedProteinRecord] = []
+        if total == 0:
+            # Local-first: only consult the external index when nothing is
+            # persisted, so known proteins never depend on external availability.
+            candidates = await self._pipeline.ingest_search(
+                query, organism=organism, limit=limit
+            )
+
+        return ProteinSearchOutcome(proteins=proteins, total=total, candidates=candidates)

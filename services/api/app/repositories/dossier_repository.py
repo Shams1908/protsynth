@@ -43,3 +43,9 @@ class DossierRepository(BaseRepository[Dossier]):
             .order_by(DossierEvidence.created_at, DossierEvidence.id)
         )
         return list(self.session.scalars(stmt).all())
+
+    def list_paginated(self, limit: int = 20, offset: int = 0) -> tuple[list[Dossier], int]:
+        """Chronological, deterministic listing (created_at then id)."""
+        return super().list_paginated(
+            limit=limit, offset=offset, order_by=(Dossier.created_at, Dossier.id)
+        )

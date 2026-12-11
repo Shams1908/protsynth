@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.protein import Protein
@@ -69,6 +69,12 @@ class ProteinRepository(BaseRepository[Protein]):
         stmt = select(Protein).where(Protein.accession == accession)
         return self.session.scalar(stmt)
 
+    def list_paginated(self, limit: int = 20, offset: int = 0) -> tuple[list[Protein], int]:
+        """Chronological, deterministic listing (created_at then id)."""
+        return super().list_paginated(
+            limit=limit, offset=offset, order_by=(Protein.created_at, Protein.id)
+        )
+
     def search_local(
         self, query: str, organism: str | None = None, limit: int = 20, offset: int = 0
     ) -> list[Protein]:
@@ -79,6 +85,29 @@ class ProteinRepository(BaseRepository[Protein]):
         if organism:
             stmt = stmt.where(Protein.organism.ilike(f"%{organism}%"))
         return list(self.session.scalars(stmt.limit(limit).offset(offset)).all())
+
+    def search_local_paginated(
+        self, query: str, organism: str | None = None, limit: int = 20, offset: int = 0
+    ) -> tuple[list[Protein], int]:
+        """Search persisted proteins with a total count for pagination.
+
+        Deterministic ordering by ``created_at`` then ``id`` (no duplicate rows).
+        """
+        filters = [or_(Protein.accession.ilike(f"%{query}%"), Protein.name.ilike(f"%{query}%"))]
+        if organism:
+            filters.append(Protein.organism.ilike(f"%{organism}%"))
+
+        total = self.session.scalar(
+            select(func.count()).select_from(Protein).where(*filters)
+        )
+        stmt = (
+            select(Protein)
+            .where(*filters)
+            .order_by(Protein.created_at, Protein.id)
+            .limit(limit)
+            .offset(offset)
+        )
+        return list(self.session.scalars(stmt).all()), int(total or 0)
 
     def upsert(
         self,

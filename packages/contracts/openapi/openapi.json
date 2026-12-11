@@ -56,6 +56,7 @@
           "proteins"
         ],
         "summary": "List proteins stored in the repository",
+        "description": "List persisted proteins (deterministic order, no external retrieval).",
         "operationId": "list_proteins_api_v1_proteins_get",
         "parameters": [
           {
@@ -111,8 +112,8 @@
         "tags": [
           "proteins"
         ],
-        "summary": "Search arbitrary proteins across local store and external databases",
-        "description": "Placeholder endpoint until UniProt/external ingestion pipelines are enabled.",
+        "summary": "Search persisted proteins and surface non-persisted external candidates",
+        "description": "Search proteins without persisting anything.\n\nPersisted matches are returned as ``items``. When the local store yields no\nmatch, the external UniProt index is consulted and its matches are returned\nas non-persisted ``external_candidates`` (they have no internal identity and\nare never written to the database).",
         "operationId": "search_proteins_api_v1_proteins_search_post",
         "requestBody": {
           "content": {
@@ -130,13 +131,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PaginatedResponse_ProteinRead_"
+                  "$ref": "#/components/schemas/ProteinSearchResponse"
                 }
               }
             }
           },
-          "501": {
-            "description": "Not Implemented",
+          "502": {
+            "description": "Bad Gateway",
             "content": {
               "application/json": {
                 "schema": {
@@ -158,12 +159,85 @@
         }
       }
     },
+    "/api/v1/proteins/ingest": {
+      "post": {
+        "tags": [
+          "proteins"
+        ],
+        "summary": "Retrieve and persist one protein by external accession",
+        "description": "Retrieve one accession from its source and persist it atomically.\n\nDelegates entirely to the P2 Phase 2A :class:`ProteinIngestionService`\n(retrieval \u2192 normalization \u2192 persistence \u2192 source snapshot). The route\nneither commits nor rolls back and never re-implements persistence.",
+        "operationId": "ingest_protein_api_v1_proteins_ingest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProteinIngestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProteinIngestionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/proteins/{protein_id}": {
       "get": {
         "tags": [
           "proteins"
         ],
         "summary": "Get protein by internal ID",
+        "description": "Fetch a persisted protein by internal UUID (no external retrieval).",
         "operationId": "get_protein_api_v1_proteins__protein_id__get",
         "parameters": [
           {
@@ -183,6 +257,116 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProteinRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dossiers": {
+      "get": {
+        "tags": [
+          "dossiers"
+        ],
+        "summary": "List research dossiers",
+        "description": "List persisted dossiers (deterministic order; no evidence loading).",
+        "operationId": "list_dossiers_api_v1_dossiers_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_DossierRead_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dossiers/{dossier_id}": {
+      "get": {
+        "tags": [
+          "dossiers"
+        ],
+        "summary": "Get dossier by internal ID with its evidence references",
+        "description": "Fetch a dossier and its linked evidence references (two scoped queries).",
+        "operationId": "get_dossier_api_v1_dossiers__dossier_id__get",
+        "parameters": [
+          {
+            "name": "dossier_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dossier Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DossierDetailRead"
                 }
               }
             }
@@ -528,6 +712,130 @@
         ],
         "title": "ConstructRead"
       },
+      "DossierDetailRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "protein_id": {
+            "type": "string",
+            "title": "Protein Id"
+          },
+          "research_question": {
+            "type": "string",
+            "title": "Research Question"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DossierStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/DossierEvidenceRead"
+            },
+            "type": "array",
+            "title": "Evidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "protein_id",
+          "research_question",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DossierDetailRead",
+        "description": "A dossier plus its stable evidence links (references, not fabricated claims)."
+      },
+      "DossierEvidenceRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "dossier_id": {
+            "type": "string",
+            "title": "Dossier Id"
+          },
+          "evidence_id": {
+            "type": "string",
+            "title": "Evidence Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "dossier_id",
+          "evidence_id",
+          "created_at"
+        ],
+        "title": "DossierEvidenceRead"
+      },
+      "DossierRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "protein_id": {
+            "type": "string",
+            "title": "Protein Id"
+          },
+          "research_question": {
+            "type": "string",
+            "title": "Research Question"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DossierStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "protein_id",
+          "research_question",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DossierRead"
+      },
+      "DossierStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed"
+        ],
+        "title": "DossierStatus",
+        "description": "Provisional lifecycle state of a research dossier.\n\nThis vocabulary is intentionally minimal. It is not a scientific value and\ndoes not encode scientific certainty; expand only with team review."
+      },
       "ErrorDetail": {
         "properties": {
           "code": {
@@ -692,6 +1000,47 @@
         ],
         "title": "HealthResponse"
       },
+      "IngestionStatus": {
+        "type": "string",
+        "enum": [
+          "created",
+          "updated",
+          "unchanged"
+        ],
+        "title": "IngestionStatus",
+        "description": "Whether an accession-specific ingestion created, updated, or matched a record."
+      },
+      "PaginatedResponse_DossierRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DossierRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "PaginatedResponse[DossierRead]"
+      },
       "PaginatedResponse_ProteinRead_": {
         "properties": {
           "items": {
@@ -722,6 +1071,57 @@
           "offset"
         ],
         "title": "PaginatedResponse[ProteinRead]"
+      },
+      "ProteinIngestionRequest": {
+        "properties": {
+          "accession": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Accession",
+            "description": "External accession to retrieve and persist (e.g., a UniProt accession)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "accession"
+        ],
+        "title": "ProteinIngestionRequest",
+        "description": "Input to retrieve and persist one protein by its external accession."
+      },
+      "ProteinIngestionResponse": {
+        "properties": {
+          "protein_id": {
+            "type": "string",
+            "title": "Protein Id"
+          },
+          "accession": {
+            "type": "string",
+            "title": "Accession"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IngestionStatus"
+          },
+          "snapshot_created": {
+            "type": "boolean",
+            "title": "Snapshot Created"
+          },
+          "retrieved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Retrieved At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "protein_id",
+          "accession",
+          "status",
+          "snapshot_created",
+          "retrieved_at"
+        ],
+        "title": "ProteinIngestionResponse",
+        "description": "Outcome of an accession-specific ingestion (stable internal identifier)."
       },
       "ProteinRead": {
         "properties": {
@@ -832,6 +1232,63 @@
         ],
         "title": "ProteinRead"
       },
+      "ProteinSearchCandidate": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "accession": {
+            "type": "string",
+            "title": "Accession"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "organism": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organism"
+          },
+          "sequence_length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequence Length"
+          },
+          "sequence_checksum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequence Checksum"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "accession",
+          "name"
+        ],
+        "title": "ProteinSearchCandidate",
+        "description": "A non-persisted external search candidate.\n\nExternal matches have no internal database identity, so they are returned\nseparately from persisted ``ProteinRead`` items. The external accession is\nnever overloaded onto an internal primary key."
+      },
       "ProteinSearchRequest": {
         "properties": {
           "query": {
@@ -870,6 +1327,44 @@
           "query"
         ],
         "title": "ProteinSearchRequest"
+      },
+      "ProteinSearchResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProteinRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "external_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ProteinSearchCandidate"
+            },
+            "type": "array",
+            "title": "External Candidates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "ProteinSearchResponse",
+        "description": "Paginated persisted matches plus non-persisted external candidates.\n\n``items``/``total``/``limit``/``offset`` keep the established pagination\ncontract; ``external_candidates`` is an additive, backward-compatible field."
       },
       "ReadinessResponse": {
         "properties": {

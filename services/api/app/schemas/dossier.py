@@ -38,3 +38,9 @@ class DossierEvidenceRead(BaseModel):
     dossier_id: str
     evidence_id: str
     created_at: datetime
+
+
+class DossierDetailRead(DossierRead):
+    """A dossier plus its stable evidence links (references, not fabricated claims)."""
+
+    evidence: list[DossierEvidenceRead] = Field(default_factory=list)
