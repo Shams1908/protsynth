@@ -1,24 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BarChart3, Clock, Compass, Sparkles } from "lucide-react";
+import { ArrowRight, BarChart3, Clock, Compass, FolderKanban, Sparkles } from "lucide-react";
 
-import type { AiInsightPreview, ProteinCatalogItem } from "@/types/protsynth";
+import type { Protein } from "@/types/api";
+import type { AiInsightPreview } from "@/types/protsynth";
 
 interface DashboardSidebarProps {
   recentSearches: string[];
-  recentlyExplored: ProteinCatalogItem[];
+  recentlyExplored: Protein[];
   aiInsights: AiInsightPreview[];
   onApplyRecentSearch: (searchTerm: string) => void;
-  onSelectProtein: (protein: ProteinCatalogItem) => void;
+  onSelectProtein: (protein: Protein) => void;
 }
 
 /**
  * Additional MVP Dashboard Sections rendered within the left scrollable column:
- * - Recent searches
- * - Recently explored proteins
- * - AI-generated insights preview
- * - Quick access to Explore and Analytics
+ * - Recent searches (session queries)
+ * - Recently explored persisted proteins (from live API records)
+ * - AI-generated insights preview (explicitly badged MOCK SYNTHESIS until AI endpoints exist)
+ * - Quick access to Explore, Dossiers, and Analytics
  */
 export function DashboardSidebar({
   recentSearches,
@@ -40,66 +41,76 @@ export function DashboardSidebar({
                 Recent Searches
               </h2>
             </div>
-            <span className="font-mono text-[9px] text-zinc-500">DEMO</span>
+            <span className="font-mono text-[9px] text-zinc-500">SESSION</span>
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {recentSearches.map((term) => {
-              const shortQuery = term.split("•")[0]?.trim() ?? term;
-              return (
+          {recentSearches.length === 0 ? (
+            <p className="mt-3 text-xs text-zinc-500">
+              Submit a search query above to populate your session search history.
+            </p>
+          ) : (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {recentSearches.map((term) => (
                 <button
                   key={term}
                   type="button"
-                  onClick={() => onApplyRecentSearch(shortQuery)}
+                  onClick={() => onApplyRecentSearch(term)}
                   className="rounded border border-[#262930] bg-[#0B0B0B] px-2.5 py-1 font-mono text-[11px] text-zinc-300 transition-colors hover:border-[#DFFF00]/45 hover:text-[#DFFF00]"
                 >
                   {term}
                 </button>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
 
-        {/* Recently Explored Proteins */}
+        {/* Recently Explored Persisted Proteins */}
         <section className="ps-panel rounded p-4" aria-label="Recently Explored Proteins">
           <div className="flex items-center justify-between border-b border-[#1E2025] pb-2.5">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-200">
               Recently Explored
             </h2>
-            <span className="font-mono text-[9px] text-zinc-500">SESSION</span>
+            <span className="font-mono text-[9px] text-[#00E5FF]">LIVE SESSION</span>
           </div>
 
-          <ul className="mt-2.5 space-y-2">
-            {recentlyExplored.slice(0, 3).map((item) => (
-              <li
-                key={item.id}
-                className="flex items-center justify-between gap-2 rounded border border-[#1E2026] bg-[#0B0B0B] px-2.5 py-1.5"
-              >
-                <button
-                  type="button"
-                  onClick={() => onSelectProtein(item)}
-                  className="min-w-0 flex-1 text-left"
+          {recentlyExplored.length === 0 ? (
+            <p className="mt-3 text-xs text-zinc-500">
+              No persisted database proteins explored in this session yet.
+            </p>
+          ) : (
+            <ul className="mt-2.5 space-y-2">
+              {recentlyExplored.slice(0, 3).map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-center justify-between gap-2 rounded border border-[#1E2026] bg-[#0B0B0B] px-2.5 py-1.5"
                 >
-                  <span className="block truncate text-xs font-medium text-zinc-200 hover:text-[#DFFF00]">
-                    {item.shortName}
-                  </span>
-                  <span className="font-mono text-[10px] text-zinc-500">
-                    PDB {item.pdbId} • {item.molecularWeightKda} kDa
-                  </span>
-                </button>
-                <Link
-                  href={`/protein/${encodeURIComponent(item.id)}`}
-                  className="shrink-0 font-mono text-[10px] text-[#00E5FF] hover:underline"
-                >
-                  Open
-                </Link>
-              </li>
-            ))}
-          </ul>
+                  <button
+                    type="button"
+                    onClick={() => onSelectProtein(item)}
+                    className="min-w-0 flex-1 text-left"
+                  >
+                    <span className="block truncate text-xs font-medium text-zinc-200 hover:text-[#DFFF00]">
+                      {item.name}
+                    </span>
+                    <span className="font-mono text-[10px] text-zinc-500">
+                      {item.accession} •{" "}
+                      {item.sequence_length !== null ? `${item.sequence_length} aa` : item.source}
+                    </span>
+                  </button>
+                  <Link
+                    href={`/protein/${encodeURIComponent(item.id)}`}
+                    className="shrink-0 font-mono text-[10px] text-[#00E5FF] hover:underline"
+                  >
+                    Open
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </div>
 
-      {/* AI-Generated Insights Preview */}
+      {/* AI-Generated Insights Preview (Retained UI Demo until AI endpoint exists) */}
       <section className="ps-panel rounded p-4 sm:p-5" aria-label="AI-Generated Insights Preview">
         <div className="flex items-center justify-between border-b border-[#1E2025] pb-3">
           <div className="flex items-center gap-2">
@@ -109,7 +120,7 @@ export function DashboardSidebar({
             </h2>
           </div>
           <span className="rounded border border-[#DFFF00]/30 bg-[#DFFF00]/10 px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-[#DFFF00]">
-            MOCK SYNTHESIS
+            UI DEMO • NO AI ENDPOINT YET
           </span>
         </div>
 
@@ -122,7 +133,7 @@ export function DashboardSidebar({
               <div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[10px] font-semibold text-[#00E5FF]">
-                    PDB {insight.pdbId} • {insight.category}
+                    DEMO {insight.pdbId} • {insight.category}
                   </span>
                   <span className="font-mono text-[10px] text-zinc-500">
                     Conf: {Math.round(insight.confidence * 100)}%
@@ -138,16 +149,16 @@ export function DashboardSidebar({
 
               <div className="mt-3 flex items-center justify-between border-t border-[#191B20] pt-2">
                 <Link
-                  href={`/protein/${encodeURIComponent(insight.proteinId)}`}
+                  href="/dossiers"
                   className="font-mono text-[10px] text-zinc-300 hover:text-[#DFFF00]"
                 >
-                  Inspect Structure →
+                  Research Dossiers →
                 </Link>
                 <Link
                   href="/chat"
                   className="font-mono text-[10px] text-[#DFFF00] hover:underline"
                 >
-                  Ask AI Chat
+                  Open AI Chat
                 </Link>
               </div>
             </article>
@@ -155,46 +166,66 @@ export function DashboardSidebar({
         </div>
       </section>
 
-      {/* Quick Access to Explore & Analytics */}
-      <section aria-label="Quick Workstation Access" className="grid gap-3 sm:grid-cols-2">
+      {/* Quick Access to Explore, Dossiers & Analytics */}
+      <section aria-label="Quick Workstation Access" className="grid gap-3 sm:grid-cols-3">
         <Link
           href="/explore"
-          className="ps-panel ps-panel-hover group flex items-center justify-between rounded p-4"
+          className="ps-panel ps-panel-hover group flex items-center justify-between rounded p-3.5"
         >
-          <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded border border-[#2A2D34] bg-[#0B0B0B] text-[#DFFF00]">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-[#2A2D34] bg-[#0B0B0B] text-[#DFFF00]">
               <Compass className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
               <span className="block text-xs font-semibold text-white group-hover:text-[#DFFF00]">
-                Explore Registry
+                Explore & Ingest
               </span>
-              <span className="block text-[11px] text-zinc-400">
-                Browse multi-chain targets & PDB structures
+              <span className="block text-[10px] text-zinc-400">
+                Search & ingest proteins
               </span>
             </div>
           </div>
-          <ArrowRight className="h-4 w-4 text-zinc-500 transition-transform group-hover:translate-x-0.5 group-hover:text-[#DFFF00]" />
+          <ArrowRight className="h-3.5 w-3.5 text-zinc-500 group-hover:text-[#DFFF00]" />
+        </Link>
+
+        <Link
+          href="/dossiers"
+          className="ps-panel ps-panel-hover group flex items-center justify-between rounded p-3.5"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-[#2A2D34] bg-[#0B0B0B] text-[#A855F7]">
+              <FolderKanban className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div>
+              <span className="block text-xs font-semibold text-white group-hover:text-[#A855F7]">
+                Dossiers
+              </span>
+              <span className="block text-[10px] text-zinc-400">
+                Evidence sets & questions
+              </span>
+            </div>
+          </div>
+          <ArrowRight className="h-3.5 w-3.5 text-zinc-500 group-hover:text-[#A855F7]" />
         </Link>
 
         <Link
           href="/analytics"
-          className="ps-panel ps-panel-hover group flex items-center justify-between rounded p-4"
+          className="ps-panel ps-panel-hover group flex items-center justify-between rounded p-3.5"
         >
-          <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded border border-[#2A2D34] bg-[#0B0B0B] text-[#00E5FF]">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-[#2A2D34] bg-[#0B0B0B] text-[#00E5FF]">
               <BarChart3 className="h-4 w-4" aria-hidden="true" />
             </span>
             <div>
               <span className="block text-xs font-semibold text-white group-hover:text-[#00E5FF]">
-                Structural Analytics
+                Analytics
               </span>
-              <span className="block text-[11px] text-zinc-400">
-                Coverage distribution & resolution benchmarks
+              <span className="block text-[10px] text-zinc-400">
+                Telemetry & benchmarks
               </span>
             </div>
           </div>
-          <ArrowRight className="h-4 w-4 text-zinc-500 transition-transform group-hover:translate-x-0.5 group-hover:text-[#00E5FF]" />
+          <ArrowRight className="h-3.5 w-3.5 text-zinc-500 group-hover:text-[#00E5FF]" />
         </Link>
       </section>
     </div>

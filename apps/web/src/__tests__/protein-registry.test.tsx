@@ -12,8 +12,8 @@ const mocks = vi.hoisted(() => ({
   ingestProtein: vi.fn(),
 }));
 
-vi.mock("@/services/api-client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/api-client")>();
+vi.mock("@/lib/api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/client")>();
   return { ...actual, apiClient: mocks };
 });
 
@@ -37,10 +37,7 @@ function makeProtein(overrides: Partial<Protein> = {}): Protein {
 }
 
 beforeEach(() => {
-  mocks.listProteins.mockReset();
-  mocks.searchProteins.mockReset();
-  mocks.getProtein.mockReset();
-  mocks.ingestProtein.mockReset();
+  Object.values(mocks).forEach((mock) => mock.mockReset());
 });
 
 describe("Protein Registry (BL-01)", () => {
@@ -57,7 +54,7 @@ describe("Protein Registry (BL-01)", () => {
     expect(await screen.findByText("Hemoglobin subunit alpha")).toBeInTheDocument();
     expect(screen.getByText("P69905")).toBeInTheDocument();
     expect(screen.getByText("Homo sapiens")).toBeInTheDocument();
-    expect(mocks.listProteins).toHaveBeenCalledWith(20, 0);
+    expect(mocks.listProteins).toHaveBeenCalledWith(20, 0, expect.anything());
   });
 
   it("navigates to the detail route using the internal UUID", async () => {
@@ -79,8 +76,11 @@ describe("Protein Registry (BL-01)", () => {
 
     render(<ProteinRegistryPage />);
 
-    expect(await screen.findByText(/No proteins have been ingested yet/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Go to Explore/i })).toHaveAttribute("href", "/explore");
+    expect(await screen.findByText(/No proteins stored in repository/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Search & Ingest/i })).toHaveAttribute(
+      "href",
+      "/explore"
+    );
   });
 
   it("shows an error state and retries the request", async () => {
@@ -129,12 +129,14 @@ describe("Protein Registry (BL-01)", () => {
     render(<ProteinRegistryPage />);
 
     await screen.findByText("Protein 0");
-    expect(screen.getByText(/Showing 1–20 of 25/i)).toBeInTheDocument();
+    expect(screen.getByText(/Showing 1.20 of 25/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /next page/i }));
 
     expect(await screen.findByText("Second Page 0")).toBeInTheDocument();
-    await waitFor(() => expect(mocks.listProteins).toHaveBeenLastCalledWith(20, 20));
-    expect(screen.getByText(/Showing 21–25 of 25/i)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(mocks.listProteins).toHaveBeenLastCalledWith(20, 20, expect.anything())
+    );
+    expect(screen.getByText(/Showing 21.25 of 25/i)).toBeInTheDocument();
   });
 });

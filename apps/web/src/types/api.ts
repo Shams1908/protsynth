@@ -1,11 +1,29 @@
 /**
- * Shared API contract types aligned with packages/contracts/openapi/openapi.json.
- * Do not diverge from backend Pydantic schemas.
+ * Shared API contract types aligned with `packages/contracts/openapi/openapi.json`
+ * and the backend Pydantic schemas in `services/api/app/schemas/`.
+ *
+ * These types are the single source of truth for the frontend data layer. They
+ * intentionally model nullable database columns as `| null` (rather than optional)
+ * because the FastAPI responses always serialize the key. Optional `?` fields are
+ * only used for genuinely additive/backward-compatible extensions.
  */
 
+// ---------------------------------------------------------------------------
+// Shared enums
+// ---------------------------------------------------------------------------
 export type VerificationStatus = "unverified" | "verified" | "rejected" | "disputed";
 export type StructureType = "experimental" | "predicted" | "unknown";
+export type DossierStatus = "open" | "closed";
+export type MappingStatus = "verified" | "partial" | "unresolved";
+export type CoordinateSystem =
+  | "uniprot_canonical"
+  | "construct_relative"
+  | "pdb_author"
+  | "pdb_label";
 
+// ---------------------------------------------------------------------------
+// Envelopes
+// ---------------------------------------------------------------------------
 export interface ApiErrorDetail {
   code: string;
   message: string;
@@ -17,6 +35,17 @@ export interface ApiErrorResponse {
   error: ApiErrorDetail;
 }
 
+export interface ValidationErrorItem {
+  loc: (string | number)[];
+  msg: string;
+  type: string;
+}
+
+/** FastAPI's default 422 body shape (`detail: ValidationErrorItem[]`). */
+export interface HttpValidationErrorResponse {
+  detail?: ValidationErrorItem[];
+}
+
 export interface PaginatedResponse<T> {
   items: T[];
   total: number;
@@ -24,6 +53,9 @@ export interface PaginatedResponse<T> {
   offset: number;
 }
 
+// ---------------------------------------------------------------------------
+// System health & readiness
+// ---------------------------------------------------------------------------
 export interface HealthResponse {
   status: string;
   service: string;
@@ -37,6 +69,20 @@ export interface ReadinessResponse {
   ai_provider: string;
 }
 
+// ---------------------------------------------------------------------------
+// Provenance
+// ---------------------------------------------------------------------------
+export interface SourceProvenanceMetadata {
+  source_name?: string | null;
+  source_identifier?: string | null;
+  source_url?: string | null;
+  retrieved_at?: string | null;
+  [key: string]: unknown;
+}
+
+// ---------------------------------------------------------------------------
+// Proteins
+// ---------------------------------------------------------------------------
 export interface Protein {
   id: string;
   accession: string;
@@ -61,50 +107,67 @@ export interface ProteinSearchRequest {
 }
 
 /**
- * A non-persisted external (UniProt) search candidate.
+ * A non-persisted external (e.g. UniProtKB) search candidate.
  *
  * External matches have no internal ProtSynth UUID. They must never be treated
  * as persisted protein records, and the accession must not be used as a
  * substitute resource identifier.
  */
-export interface ProteinSearchCandidate {
+export interface ExternalProteinCandidate {
   source: string;
   accession: string;
   name: string;
-  organism: string | null;
-  sequence_length: number | null;
-  sequence_checksum: string | null;
+  organism?: string | null;
+  gene_names?: string[];
+  sequence_length?: number | null;
+  sequence_checksum?: string | null;
+  checksum?: string | null;
+  provenance?: SourceProvenanceMetadata | null;
+  annotations?: Record<string, unknown>;
 }
 
+/** @deprecated Use {@link ExternalProteinCandidate}; retained for compatibility. */
+export type ProteinSearchCandidate = ExternalProteinCandidate;
+
 /**
- * Response from `POST /api/v1/proteins/search`.
- *
- * Keeps the established pagination envelope (`items`/`total`/`limit`/`offset`)
- * and adds the non-persisted `external_candidates` list.
+ * Response from `POST /api/v1/proteins/search`: the persisted pagination envelope
+ * (`items`/`total`/`limit`/`offset`) plus non-persisted `external_candidates`.
  */
-export interface ProteinSearchResponse {
-  items: Protein[];
-  total: number;
-  limit: number;
-  offset: number;
-  external_candidates: ProteinSearchCandidate[];
+export interface ProteinSearchResponse extends PaginatedResponse<Protein> {
+  external_candidates: ExternalProteinCandidate[];
 }
 
 /** Whether an ingestion created, updated, or matched a persisted protein. */
 export type IngestionStatus = "created" | "updated" | "unchanged";
 
-export interface ProteinIngestionRequest {
+export interface ProteinIngestRequest {
   accession: string;
 }
 
-export interface ProteinIngestionResponse {
+export interface ProteinIngestResponse {
   protein_id: string;
   accession: string;
   status: IngestionStatus;
   snapshot_created: boolean;
   retrieved_at: string;
+  // Tolerated additive shapes from alternate deployments.
+  id?: string;
+  created?: boolean;
+  updated?: boolean;
+  snapshot_id?: string | null;
+  content_hash?: string | null;
+  sequence_checksum?: string | null;
+  protein?: Protein | null;
 }
 
+/** @deprecated Use {@link ProteinIngestRequest}. */
+export type ProteinIngestionRequest = ProteinIngestRequest;
+/** @deprecated Use {@link ProteinIngestResponse}. */
+export type ProteinIngestionResponse = ProteinIngestResponse;
+
+// ---------------------------------------------------------------------------
+// Constructs & structures
+// ---------------------------------------------------------------------------
 export interface Construct {
   id: string;
   protein_id: string;
@@ -118,6 +181,10 @@ export interface Construct {
   experimental_conditions: Record<string, unknown>;
   reported_outcome: string | null;
   source_publication_id: string | null;
+  coordinate_system?: CoordinateSystem | string | null;
+  reference_sequence_checksum?: string | null;
+  mapping_status?: MappingStatus | string | null;
+  provenance?: Record<string, unknown> | null;
   created_at: string;
 }
 
@@ -133,9 +200,10 @@ export interface Structure {
   chain_id: string | null;
   sequence_coverage: number | null;
   structure_url: string | null;
-  provenance: Record<string, unknown> | null;
+  provenance?: Record<string, unknown> | null;
 }
 
+/** Backend-mediated coordinate payload (`GET /structures/{id}/coordinates`). */
 export interface StructureCoordinates {
   structure_id: string;
   protein_id: string;
@@ -148,6 +216,9 @@ export interface StructureCoordinates {
   provenance: Record<string, unknown> | null;
 }
 
+// ---------------------------------------------------------------------------
+// Evidence
+// ---------------------------------------------------------------------------
 export interface Evidence {
   id: string;
   entity_type: string;
@@ -161,7 +232,7 @@ export interface Evidence {
   provenance: Record<string, unknown>;
 }
 
-/** Entity types the backend supports for evidence listing. */
+/** Entity types the backend currently supports for evidence listing. */
 export type EvidenceEntityType = "protein";
 
 export interface EvidenceListParams {
@@ -171,9 +242,9 @@ export interface EvidenceListParams {
   offset?: number;
 }
 
-/** Dossier lifecycle state returned by the backend. */
-export type DossierStatus = "open" | "closed";
-
+// ---------------------------------------------------------------------------
+// Dossiers
+// ---------------------------------------------------------------------------
 export interface Dossier {
   id: string;
   protein_id: string;
@@ -183,7 +254,13 @@ export interface Dossier {
   updated_at: string;
 }
 
-/** Append-only reference linking one evidence record into a dossier's evidence set. */
+export interface DossierCreateRequest {
+  protein_id: string;
+  research_question: string;
+  status?: DossierStatus;
+}
+
+/** Append-only reference linking one evidence record into a dossier. */
 export interface DossierEvidence {
   id: string;
   dossier_id: string;
@@ -191,10 +268,16 @@ export interface DossierEvidence {
   created_at: string;
 }
 
+/** @deprecated Use {@link DossierEvidence}. */
+export type DossierEvidenceLink = DossierEvidence;
+
 export interface DossierDetail extends Dossier {
   evidence: DossierEvidence[];
 }
 
+// ---------------------------------------------------------------------------
+// Dashboard
+// ---------------------------------------------------------------------------
 /** Persisted record counts returned by `GET /api/v1/dashboard/summary`. */
 export interface DashboardCounts {
   proteins: number;
@@ -210,7 +293,9 @@ export interface DashboardSummary {
   recent_dossiers: Dossier[];
 }
 
-/** A protein organism bucket; `organism` is `null` when not recorded. */
+// ---------------------------------------------------------------------------
+// Analytics
+// ---------------------------------------------------------------------------
 export interface OrganismCount {
   organism: string | null;
   count: number;
@@ -269,12 +354,6 @@ export interface AnalyticsOverview {
 // ---------------------------------------------------------------------------
 // BL-12: deterministic sequence comparison
 // ---------------------------------------------------------------------------
-export type CoordinateSystem =
-  | "uniprot_canonical"
-  | "construct_relative"
-  | "pdb_author"
-  | "pdb_label";
-
 export type SequenceDifferenceType = "substitution" | "insertion" | "deletion";
 
 export interface SequenceDifference {
@@ -344,7 +423,7 @@ export interface SequenceComparisonRequest {
 }
 
 // ---------------------------------------------------------------------------
-// Shared processing-run provenance (used by review + synthesis)
+// Shared processing-run provenance (review + synthesis)
 // ---------------------------------------------------------------------------
 export interface ProcessingRun {
   id: string;

@@ -34,8 +34,8 @@ const mocks = vi.hoisted(() => ({
   getStructureCoordinates: vi.fn(),
 }));
 
-vi.mock("@/services/api-client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/api-client")>();
+vi.mock("@/lib/api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/client")>();
   return { ...actual, apiClient: mocks };
 });
 
@@ -121,12 +121,17 @@ describe("Backend-mediated structure retrieval (BL-10)", () => {
     render(<StructuresPage />);
 
     expect(await screen.findByTestId("viewer-stub")).toBeInTheDocument();
-    expect(mocks.listStructures).toHaveBeenCalledWith("protein-1", 100, 0);
+    expect(mocks.listStructures).toHaveBeenCalledWith(
+      "protein-1",
+      100,
+      0,
+      expect.anything()
+    );
     expect(viewer.protein?.pdbId).toBe("4HHB");
     expect(viewer.loadCoordinates).toBeTruthy();
 
     const result = await viewer.loadCoordinates!();
-    expect(mocks.getStructureCoordinates).toHaveBeenCalledWith("struct-1");
+    expect(mocks.getStructureCoordinates).toHaveBeenCalledWith("struct-1", undefined);
     expect(result.pdbText).toBe(VALID_PDB);
     expect(result.sourceLabel).toContain("rcsb");
 
@@ -196,12 +201,19 @@ describe("Backend-mediated structure retrieval (BL-10)", () => {
   it("uses a protein_id query parameter to scope structures", async () => {
     window.history.replaceState({}, "", "/structures?protein_id=protein-7");
     mocks.listProteins.mockResolvedValue(proteinPage());
-    mocks.listStructures.mockResolvedValue(structurePage([makeStructure({ protein_id: "protein-7" })]));
+    mocks.listStructures.mockResolvedValue(
+      structurePage([makeStructure({ protein_id: "protein-7" })])
+    );
 
     render(<StructuresPage />);
 
     await waitFor(() =>
-      expect(mocks.listStructures).toHaveBeenCalledWith("protein-7", 100, 0)
+      expect(mocks.listStructures).toHaveBeenCalledWith(
+        "protein-7",
+        100,
+        0,
+        expect.anything()
+      )
     );
   });
 });

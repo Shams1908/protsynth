@@ -38,14 +38,14 @@ import {
   hexToMolstarColorInt,
 } from "@/lib/chain-colors";
 import type { StructureType } from "@/types/api";
-import type { ProteinChainInfo, ProteinHoverInfo } from "@/types/protsynth";
+import type { ProteinCatalogItem, ProteinChainInfo, ProteinHoverInfo } from "@/types/protsynth";
 
 /**
  * Minimal, factual metadata required to render a structure.
  *
- * `ProteinCatalogItem` (the demo catalog type) is a superset and remains
- * accepted, but real persisted structures construct this from backend records
- * only — never by fabricating catalog fields.
+ * `ProteinCatalogItem` (the richer catalog type) remains accepted, but persisted
+ * structures construct this from backend records only — never by fabricating
+ * catalog fields.
  */
 export interface ViewerProteinMetadata {
   id: string;
@@ -65,8 +65,9 @@ export interface ViewerCoordinates {
   sourceLabel: string;
 }
 
+/** Backend-mediated coordinate source (e.g. `GET /structures/{id}/coordinates`). */
 export type CoordinatesLoader = (
-  protein: ViewerProteinMetadata
+  protein: ViewerProteinMetadata | ProteinCatalogItem
 ) => Promise<ViewerCoordinates>;
 
 /**
@@ -82,9 +83,14 @@ const demoCoordinatesLoader: CoordinatesLoader = async (protein) => ({
 });
 
 export interface ProteinViewerProps {
-  protein: ViewerProteinMetadata;
-  /** Backend-mediated coordinate source. Defaults to explicitly-labelled demo coordinates. */
+  protein: ViewerProteinMetadata | ProteinCatalogItem;
+  /**
+   * Backend/loader-mediated coordinate source. When omitted the component renders
+   * clearly-labelled bundled demo coordinates — it never fetches RCSB directly.
+   */
   loadCoordinates?: CoordinatesLoader;
+  /** Retained for prop compatibility; live coordinates must come from `loadCoordinates`. */
+  structureUrl?: string | null;
   navigateOnModelClick?: boolean;
   showTopInfoChip?: boolean;
   className?: string;
@@ -132,8 +138,10 @@ export function ProteinViewer({
   const chainRefsMapRef = useRef<Record<string, MolstarChainRefs>>({});
   const fallbackControllerRef = useRef<FallbackSceneController | null>(null);
   const navigateOnClickRef = useRef<boolean>(navigateOnModelClick);
-  const proteinRef = useRef<ViewerProteinMetadata>(protein);
-  const loadCoordinatesRef = useRef<CoordinatesLoader>(loadCoordinates ?? demoCoordinatesLoader);
+  const proteinRef = useRef<ViewerProteinMetadata | ProteinCatalogItem>(protein);
+  const loadCoordinatesRef = useRef<CoordinatesLoader>(
+    loadCoordinates ?? demoCoordinatesLoader
+  );
 
   useEffect(() => {
     navigateOnClickRef.current = navigateOnModelClick;
@@ -258,23 +266,29 @@ export function ProteinViewer({
     setIsLoadingStructure(true);
     setCoordinateError(null);
 
-    const bootMolstarOrFallback = async () => {
-      let loaded: ViewerCoordinates;
+    const loadCoordinateData = async (): Promise<ViewerCoordinates | null> => {
       try {
-        loaded = await loadCoordinatesRef.current(proteinRef.current);
+        const loaded = await loadCoordinatesRef.current(proteinRef.current);
+        if (!loaded.pdbText || !loaded.pdbText.includes("ATOM  ")) {
+          setCoordinateError(
+            "No valid structure coordinates were returned for this structure."
+          );
+          return null;
+        }
+        return loaded;
       } catch (err) {
-        if (cancelled) return;
-        setIsLoadingStructure(false);
         setCoordinateError(
           err instanceof Error ? err.message : "Unable to load structure coordinates."
         );
-        return;
+        return null;
       }
+    };
 
+    const bootMolstarOrFallback = async () => {
+      const loaded = await loadCoordinateData();
       if (cancelled) return;
-      if (!loaded.pdbText || !loaded.pdbText.includes("ATOM  ")) {
+      if (!loaded) {
         setIsLoadingStructure(false);
-        setCoordinateError("No valid structure coordinates were returned for this structure.");
         return;
       }
 
@@ -584,10 +598,10 @@ export function ProteinViewer({
         fallbackControllerRef.current = null;
       }
     };
-    // We intentionally re-initialize when `protein.id` changes or the researcher retries;
-    // colour scheme updates run in place below.
+    // We intentionally re-initialize when target identity changes or the researcher retries.
+    // Colour scheme updates run in place below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [protein.id, loadAttempt]);
+  }, [protein.id, protein.pdbId, loadAttempt]);
 
   // Apply colour scheme updates dynamically without reloading the entire PDB trajectory
   useEffect(() => {

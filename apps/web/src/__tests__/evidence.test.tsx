@@ -21,8 +21,8 @@ const mocks = vi.hoisted(() => ({
   getStructureCoordinates: vi.fn(),
 }));
 
-vi.mock("@/services/api-client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/api-client")>();
+vi.mock("@/lib/api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/client")>();
   return { ...actual, apiClient: mocks };
 });
 
@@ -93,12 +93,15 @@ describe("Entity-based evidence listing (BL-08)", () => {
     expect(
       await screen.findByText("Construct was expressed in E. coli BL21(DE3).")
     ).toBeInTheDocument();
-    expect(mocks.listEvidence).toHaveBeenCalledWith({
-      entity_type: "protein",
-      entity_id: "protein-1",
-      limit: 20,
-      offset: 0,
-    });
+    expect(mocks.listEvidence).toHaveBeenCalledWith(
+      {
+        entity_type: "protein",
+        entity_id: "protein-1",
+        limit: 20,
+        offset: 0,
+      },
+      expect.anything()
+    );
     expect(screen.getByRole("link", { name: /Open evidence/i })).toHaveAttribute(
       "href",
       "/evidence/evidence-1"
@@ -115,7 +118,9 @@ describe("Entity-based evidence listing (BL-08)", () => {
 
     render(<EvidenceExplorerPage />);
 
-    expect(await screen.findByText(/No evidence recorded for this protein/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/No evidence recorded for this protein/i)
+    ).toBeInTheDocument();
   });
 
   it("paginates evidence with limit/offset", async () => {
@@ -139,7 +144,9 @@ describe("Entity-based evidence listing (BL-08)", () => {
     fireEvent.click(screen.getByRole("button", { name: /next page/i }));
 
     expect(await screen.findByText("Claim 20")).toBeInTheDocument();
-    expect(mocks.listEvidence).toHaveBeenLastCalledWith({
+    const lastCall =
+      mocks.listEvidence.mock.calls[mocks.listEvidence.mock.calls.length - 1];
+    expect(lastCall?.[0]).toEqual({
       entity_type: "protein",
       entity_id: "protein-1",
       limit: 20,
@@ -168,8 +175,13 @@ describe("Entity-based evidence listing (BL-08)", () => {
 
     render(<EvidenceExplorerPage />);
 
-    expect(await screen.findByText(/Ingest a protein before exploring evidence/i)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Go to Explore/i })).toHaveAttribute("href", "/explore");
+    expect(
+      await screen.findByText(/Ingest a protein before exploring evidence/i)
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Go to Explore/i })).toHaveAttribute(
+      "href",
+      "/explore"
+    );
   });
 });
 
@@ -197,7 +209,9 @@ describe("Evidence detail (BL-08)", () => {
   });
 
   it("renders not-found for a 404", async () => {
-    mocks.getEvidence.mockRejectedValue(new ApiClientError(404, "NOT_FOUND", "Evidence not found"));
+    mocks.getEvidence.mockRejectedValue(
+      new ApiClientError(404, "NOT_FOUND", "Evidence not found")
+    );
 
     render(<EvidenceDetailPage />);
 

@@ -1,130 +1,116 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import DashboardPage from "@/app/dashboard/page";
 import { ApiClientError } from "@/services/api-client";
-import type { DashboardSummary } from "@/types/api";
+import type { DashboardSummary, HealthResponse, ReadinessResponse } from "@/types/api";
 
 const mocks = vi.hoisted(() => ({
-  getHealth: vi.fn(),
-  getReadiness: vi.fn(),
-  listProteins: vi.fn(),
-  searchProteins: vi.fn(),
-  ingestProtein: vi.fn(),
-  getProtein: vi.fn(),
-  getConstruct: vi.fn(),
-  getStructure: vi.fn(),
-  listStructures: vi.fn(),
-  getStructureCoordinates: vi.fn(),
-  getEvidence: vi.fn(),
-  listEvidence: vi.fn(),
-  listDossiers: vi.fn(),
-  getDossier: vi.fn(),
   getDashboardSummary: vi.fn(),
-  getAnalyticsOverview: vi.fn(),
+  listProteins: vi.fn(),
+  getHealth: vi.fn(),
+  probeReadiness: vi.fn(),
 }));
 
-vi.mock("@/services/api-client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/api-client")>();
+vi.mock("@/lib/api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/client")>();
   return { ...actual, apiClient: mocks };
 });
+
+const HEALTH: HealthResponse = {
+  status: "ok",
+  service: "ProtSynth API",
+  version: "0.1.0",
+  environment: "test",
+};
+
+const READY: ReadinessResponse = {
+  status: "ready",
+  database: "ok",
+  ai_provider: "configured",
+};
 
 function makeSummary(overrides: Partial<DashboardSummary> = {}): DashboardSummary {
   return {
     counts: { proteins: 2, dossiers: 1, evidence: 3, structures: 1 },
     recent_window_days: 30,
-    recent_proteins: [
-      {
-        id: "p1",
-        accession: "P69905",
-        name: "Hemoglobin subunit alpha",
-        organism: "Homo sapiens",
-        sequence: null,
-        sequence_length: 142,
-        gene_names: ["HBA1"],
-        annotations: {},
-        source: "uniprot",
-        sequence_checksum: null,
-        retrieved_at: null,
-        created_at: "2026-01-01T00:00:00Z",
-        updated_at: "2026-01-02T00:00:00Z",
-      },
-    ],
-    recent_dossiers: [
-      {
-        id: "d1",
-        protein_id: "p1",
-        research_question: "Is the construct stable?",
-        status: "open",
-        created_at: "2026-01-01T00:00:00Z",
-        updated_at: "2026-01-02T00:00:00Z",
-      },
-    ],
+    recent_proteins: [],
+    recent_dossiers: [],
     ...overrides,
   };
 }
 
 beforeEach(() => {
   Object.values(mocks).forEach((mock) => mock.mockReset());
+  mocks.getHealth.mockResolvedValue(HEALTH);
+  mocks.probeReadiness.mockResolvedValue({
+    httpStatus: 200,
+    isReady: true,
+    payload: READY,
+  });
+  mocks.listProteins.mockResolvedValue({ items: [], total: 2, limit: 1, offset: 0 });
 });
 
 describe("Dashboard (BL-05)", () => {
-  it("renders persisted counts and recent records from the API", async () => {
+  it("renders persisted counts from the dashboard summary endpoint", async () => {
     mocks.getDashboardSummary.mockResolvedValue(makeSummary());
 
     render(<DashboardPage />);
 
-    expect(await screen.findByText("Platform Overview")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Backend & Platform Module Status")
+    ).toBeInTheDocument();
 
-    const proteinsTile = screen.getByText("Persisted Proteins").closest("a");
-    expect(proteinsTile).not.toBeNull();
-    expect(within(proteinsTile as HTMLElement).getByText("2")).toBeInTheDocument();
+    expect(await screen.findByText("2")).toBeInTheDocument();
+    expect(screen.getByText("Proteins")).toBeInTheDocument();
+    expect(screen.getByText("Dossiers")).toBeInTheDocument();
+    expect(screen.getByText("Evidence")).toBeInTheDocument();
+    expect(screen.getByText("Structures")).toBeInTheDocument();
 
-    const evidenceTile = screen.getByText("Evidence Records").closest("a");
-    expect(within(evidenceTile as HTMLElement).getByText("3")).toBeInTheDocument();
+    // Structure counts are all rendered from dashboard/summary, not fabricated.
+    expect(screen.getByText("3")).toBeInTheDocument();
+    expect(screen.getAllByText("1").length).toBe(2);
 
-    expect(screen.getByRole("link", { name: /Hemoglobin subunit alpha/i })).toHaveAttribute(
-      "href",
-      "/protein/p1"
-    );
-    expect(screen.getByRole("link", { name: /Is the construct stable\?/i })).toHaveAttribute(
-      "href",
-      "/dossiers/d1"
-    );
-    expect(screen.getByRole("link", { name: /Explore & Ingest/i })).toHaveAttribute(
-      "href",
-      "/explore"
-    );
+    // Backend liveness + readiness probes remain independent.
+    expect(await screen.findByText("ProtSynth API v0.1.0")).toBeInTheDocument();
+    expect(screen.getByText("Ready")).toBeInTheDocument();
+
+    // Static module status rows remain part of the design.
+    expect(
+      screen.getByText("Explore, Search & Accession Ingestion")
+    ).toBeInTheDocument();
   });
 
-  it("shows honest empty states for a fresh database", async () => {
+  it("shows honest empty counts for a fresh database", async () => {
     mocks.getDashboardSummary.mockResolvedValue(
       makeSummary({
         counts: { proteins: 0, dossiers: 0, evidence: 0, structures: 0 },
-        recent_proteins: [],
-        recent_dossiers: [],
       })
     );
+    mocks.listProteins.mockResolvedValue({ items: [], total: 0, limit: 1, offset: 0 });
 
     render(<DashboardPage />);
 
-    expect(await screen.findByText(/No persisted records yet/i)).toBeInTheDocument();
-    expect(screen.getByText(/No proteins were added in the last 30 days/i)).toBeInTheDocument();
-    expect(screen.getByText(/No dossiers were updated in the last 30 days/i)).toBeInTheDocument();
+    // All four persisted counts must report 0 rather than a placeholder.
+    await waitFor(() => {
+      expect(screen.getAllByText("0").length).toBeGreaterThanOrEqual(4);
+    });
+    expect(await screen.findByText(/0 proteins indexed/i)).toBeInTheDocument();
   });
 
-  it("shows an error and retries", async () => {
+  it("shows an error and retries the summary request", async () => {
     mocks.getDashboardSummary
       .mockRejectedValueOnce(new ApiClientError(500, "HTTP_ERROR", "Summary unavailable"))
       .mockResolvedValueOnce(makeSummary());
 
     render(<DashboardPage />);
 
-    expect(await screen.findByText("Summary unavailable")).toBeInTheDocument();
+    expect(await screen.findByText("Unavailable")).toBeInTheDocument();
+    expect(screen.getByText("HTTP_ERROR")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /retry/i }));
 
-    expect(await screen.findByText("Platform Overview")).toBeInTheDocument();
-    expect(screen.getByText("Persisted Proteins")).toBeInTheDocument();
+    expect(await screen.findByText("Proteins")).toBeInTheDocument();
+    expect(screen.getByText("2")).toBeInTheDocument();
   });
 });

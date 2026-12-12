@@ -1,0 +1,101 @@
+/**
+ * Centralized API endpoint path builders aligned with the FastAPI routers
+ * (`services/api/app/api/v1/`) and `packages/contracts/openapi/openapi.json`.
+ *
+ * All paths are relative to the configured `NEXT_PUBLIC_API_BASE_URL`. The
+ * liveness/readiness probes live at the application root (`/health`, `/ready`);
+ * every domain resource is versioned under `/api/v1`.
+ */
+
+function paginated(path: string, limit: number, offset: number, extra?: Record<string, string>): string {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    offset: String(offset),
+    ...(extra ?? {}),
+  });
+  return `${path}?${params.toString()}`;
+}
+
+export const API_ENDPOINTS = {
+  health: "/health",
+  ready: "/ready",
+
+  proteins: {
+    list: (limit = 20, offset = 0) => paginated("/api/v1/proteins", limit, offset),
+    search: "/api/v1/proteins/search",
+    ingest: "/api/v1/proteins/ingest",
+    detail: (proteinId: string) => `/api/v1/proteins/${encodeURIComponent(proteinId)}`,
+  },
+
+  dossiers: {
+    list: (limit = 20, offset = 0, proteinId?: string | null) =>
+      paginated("/api/v1/dossiers", limit, offset, proteinId ? { protein_id: proteinId } : undefined),
+    detail: (dossierId: string) => `/api/v1/dossiers/${encodeURIComponent(dossierId)}`,
+  },
+
+  constructs: {
+    detail: (constructId: string) => `/api/v1/constructs/${encodeURIComponent(constructId)}`,
+  },
+
+  structures: {
+    list: (limit = 20, offset = 0, proteinId?: string | null) =>
+      paginated("/api/v1/structures", limit, offset, proteinId ? { protein_id: proteinId } : undefined),
+    detail: (structureId: string) => `/api/v1/structures/${encodeURIComponent(structureId)}`,
+    coordinates: (structureId: string) =>
+      `/api/v1/structures/${encodeURIComponent(structureId)}/coordinates`,
+  },
+
+  evidence: {
+    list: (entityType: string, entityId: string, limit = 20, offset = 0) =>
+      paginated("/api/v1/evidence", limit, offset, {
+        entity_type: entityType,
+        entity_id: entityId,
+      }),
+    detail: (evidenceId: string) => `/api/v1/evidence/${encodeURIComponent(evidenceId)}`,
+  },
+
+  dashboard: {
+    summary: "/api/v1/dashboard/summary",
+  },
+
+  analytics: {
+    overview: "/api/v1/analytics/overview",
+  },
+
+  comparisons: {
+    list: (limit = 20, offset = 0, proteinId?: string | null) =>
+      paginated("/api/v1/comparisons", limit, offset, proteinId ? { protein_id: proteinId } : undefined),
+    create: "/api/v1/comparisons/sequence",
+    detail: (comparisonId: string) => `/api/v1/comparisons/${encodeURIComponent(comparisonId)}`,
+  },
+
+  reviews: {
+    list: (limit = 20, offset = 0, filters?: Record<string, string>) =>
+      paginated("/api/v1/reviews", limit, offset, filters),
+    detail: (findingId: string) => `/api/v1/reviews/${encodeURIComponent(findingId)}`,
+    decision: (findingId: string) =>
+      `/api/v1/reviews/${encodeURIComponent(findingId)}/decision`,
+    annotations: (findingId: string) =>
+      `/api/v1/reviews/${encodeURIComponent(findingId)}/annotations`,
+  },
+
+  synthesis: {
+    list: (limit = 20, offset = 0, filters?: Record<string, string>) =>
+      paginated("/api/v1/synthesis", limit, offset, filters),
+    create: "/api/v1/synthesis",
+    detail: (synthesisId: string) => `/api/v1/synthesis/${encodeURIComponent(synthesisId)}`,
+  },
+
+  copilot: {
+    query: "/api/v1/copilot/query",
+  },
+
+  batches: {
+    list: (limit = 20, offset = 0, status?: string | null) =>
+      paginated("/api/v1/batches", limit, offset, status ? { status } : undefined),
+    create: "/api/v1/batches",
+    detail: (batchId: string) => `/api/v1/batches/${encodeURIComponent(batchId)}`,
+    retry: (batchId: string) => `/api/v1/batches/${encodeURIComponent(batchId)}/retry`,
+    cancel: (batchId: string) => `/api/v1/batches/${encodeURIComponent(batchId)}/cancel`,
+  },
+} as const;

@@ -12,10 +12,15 @@ const mocks = vi.hoisted(() => ({
   ingestProtein: vi.fn(),
 }));
 
-vi.mock("@/services/api-client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/api-client")>();
+vi.mock("@/lib/api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/client")>();
   return { ...actual, apiClient: mocks };
 });
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => "/explore",
+}));
 
 function makeProtein(overrides: Partial<Protein> = {}): Protein {
   return {
@@ -48,18 +53,20 @@ function makeResponse(overrides: Partial<ProteinSearchResponse> = {}): ProteinSe
 }
 
 async function submitSearch(query: string, organism?: string) {
-  fireEvent.change(screen.getByLabelText("Search query"), { target: { value: query } });
+  fireEvent.change(screen.getByLabelText("Protein search query"), {
+    target: { value: query },
+  });
   if (organism !== undefined) {
-    fireEvent.change(screen.getByLabelText("Organism filter"), { target: { value: organism } });
+    fireEvent.change(screen.getByLabelText("Organism filter"), {
+      target: { value: organism },
+    });
   }
-  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  fireEvent.click(screen.getByRole("button", { name: /^Search$/ }));
 }
 
 beforeEach(() => {
-  mocks.listProteins.mockReset();
-  mocks.searchProteins.mockReset();
-  mocks.getProtein.mockReset();
-  mocks.ingestProtein.mockReset();
+  Object.values(mocks).forEach((mock) => mock.mockReset());
+  mocks.listProteins.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
 });
 
 describe("Live Protein Search (BL-02)", () => {
@@ -72,14 +79,17 @@ describe("Live Protein Search (BL-02)", () => {
     await submitSearch("hemoglobin");
 
     expect(await screen.findByText("Hemoglobin subunit alpha")).toBeInTheDocument();
-    expect(mocks.searchProteins).toHaveBeenCalledWith({
-      query: "hemoglobin",
-      organism: undefined,
-      limit: 20,
-      offset: 0,
-    });
+    expect(mocks.searchProteins).toHaveBeenCalledWith(
+      {
+        query: "hemoglobin",
+        organism: null,
+        limit: 20,
+        offset: 0,
+      },
+      expect.anything()
+    );
 
-    const link = screen.getByRole("link", { name: /Hemoglobin subunit alpha/i });
+    const link = screen.getByRole("link", { name: /Open Details/i });
     expect(link).toHaveAttribute("href", "/protein/uuid-persisted-1");
   });
 
@@ -105,9 +115,9 @@ describe("Live Protein Search (BL-02)", () => {
     await submitSearch("hemoglobin beta");
 
     expect(await screen.findByText("Hemoglobin subunit beta")).toBeInTheDocument();
-    expect(screen.getByText("NOT IN PROTSYNTH")).toBeInTheDocument();
+    expect(screen.getByText("External Candidates (1)")).toBeInTheDocument();
     expect(screen.getByText("P68871")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Ingest P68871/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Ingest Record/i })).toBeInTheDocument();
 
     // External candidates are never rendered as persisted protein links.
     expect(screen.queryByRole("link", { name: /P68871/i })).not.toBeInTheDocument();
@@ -120,12 +130,16 @@ describe("Live Protein Search (BL-02)", () => {
     render(<ExplorePage />);
     await submitSearch("nonexistent-target");
 
-    expect(await screen.findByText(/No proteins matched this search/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/No matching proteins returned/i)
+    ).toBeInTheDocument();
   });
 
   it("shows an error and retries the search", async () => {
     mocks.searchProteins
-      .mockRejectedValueOnce(new ApiClientError(502, "EXTERNAL_INTEGRATION_ERROR", "Upstream failure"))
+      .mockRejectedValueOnce(
+        new ApiClientError(502, "EXTERNAL_INTEGRATION_ERROR", "Upstream failure")
+      )
       .mockResolvedValueOnce(makeResponse({ items: [makeProtein()], total: 1 }));
 
     render(<ExplorePage />);
@@ -133,7 +147,7 @@ describe("Live Protein Search (BL-02)", () => {
 
     expect(await screen.findByText("Upstream failure")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    fireEvent.click(screen.getByRole("button", { name: /retry search/i }));
 
     expect(await screen.findByText("Hemoglobin subunit alpha")).toBeInTheDocument();
     await waitFor(() => expect(mocks.searchProteins).toHaveBeenCalledTimes(2));

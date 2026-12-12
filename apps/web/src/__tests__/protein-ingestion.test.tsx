@@ -5,6 +5,8 @@ import ExplorePage from "@/app/explore/page";
 import { ApiClientError } from "@/services/api-client";
 import type { ProteinIngestionResponse, ProteinSearchResponse } from "@/types/api";
 
+const pushMock = vi.hoisted(() => vi.fn());
+
 const mocks = vi.hoisted(() => ({
   listProteins: vi.fn(),
   searchProteins: vi.fn(),
@@ -12,12 +14,19 @@ const mocks = vi.hoisted(() => ({
   ingestProtein: vi.fn(),
 }));
 
-vi.mock("@/services/api-client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/api-client")>();
+vi.mock("@/lib/api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/client")>();
   return { ...actual, apiClient: mocks };
 });
 
-function ingestionResponse(overrides: Partial<ProteinIngestionResponse> = {}): ProteinIngestionResponse {
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: pushMock }),
+  usePathname: () => "/explore",
+}));
+
+function ingestionResponse(
+  overrides: Partial<ProteinIngestionResponse> = {}
+): ProteinIngestionResponse {
   return {
     protein_id: "uuid-new-protein",
     accession: "P69905",
@@ -29,16 +38,15 @@ function ingestionResponse(overrides: Partial<ProteinIngestionResponse> = {}): P
 }
 
 function fillAccession(value: string) {
-  fireEvent.change(screen.getByLabelText("UniProt accession to ingest"), {
+  fireEvent.change(screen.getByLabelText("Protein accession to ingest"), {
     target: { value },
   });
 }
 
 beforeEach(() => {
-  mocks.listProteins.mockReset();
-  mocks.searchProteins.mockReset();
-  mocks.getProtein.mockReset();
-  mocks.ingestProtein.mockReset();
+  pushMock.mockReset();
+  Object.values(mocks).forEach((mock) => mock.mockReset());
+  mocks.listProteins.mockResolvedValue({ items: [], total: 0, limit: 50, offset: 0 });
 });
 
 describe("Protein Ingestion (BL-04)", () => {
@@ -51,29 +59,40 @@ describe("Protein Ingestion (BL-04)", () => {
 
     render(<ExplorePage />);
     fillAccession("P69905");
-    fireEvent.click(screen.getByRole("button", { name: "Ingest" }));
+    fireEvent.click(screen.getByRole("button", { name: /Ingest Accession/i }));
 
-    await waitFor(() => expect(mocks.ingestProtein).toHaveBeenCalledWith("P69905"));
+    await waitFor(() =>
+      expect(mocks.ingestProtein).toHaveBeenCalledWith(
+        { accession: "P69905" },
+        undefined
+      )
+    );
     expect(await screen.findByText(label)).toBeInTheDocument();
   });
 
   it("links the successful result to the persisted protein by its returned UUID", async () => {
-    mocks.ingestProtein.mockResolvedValue(ingestionResponse({ protein_id: "uuid-returned-42" }));
+    mocks.ingestProtein.mockResolvedValue(
+      ingestionResponse({ protein_id: "uuid-returned-42" })
+    );
 
     render(<ExplorePage />);
     fillAccession("P69905");
-    fireEvent.click(screen.getByRole("button", { name: "Ingest" }));
+    fireEvent.click(screen.getByRole("button", { name: /Ingest Accession/i }));
 
-    const link = await screen.findByRole("link", { name: /Open persisted protein/i });
+    const link = await screen.findByRole("link", {
+      name: /Open Persisted Protein/i,
+    });
     expect(link).toHaveAttribute("href", "/protein/uuid-returned-42");
   });
 
   it("rejects a blank accession without calling the backend", async () => {
     render(<ExplorePage />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Ingest" }));
+    fireEvent.click(screen.getByRole("button", { name: /Ingest Accession/i }));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Enter a UniProt accession/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /accession is required/i
+    );
     expect(mocks.ingestProtein).not.toHaveBeenCalled();
   });
 
@@ -88,11 +107,11 @@ describe("Protein Ingestion (BL-04)", () => {
 
     render(<ExplorePage />);
     fillAccession("BADACC");
-    fireEvent.click(screen.getByRole("button", { name: "Ingest" }));
+    fireEvent.click(screen.getByRole("button", { name: /Ingest Accession/i }));
 
-    expect(await screen.findByText("Ingestion failed")).toBeInTheDocument();
-    expect(screen.getByText(/No source record was found/i)).toBeInTheDocument();
-    expect(screen.getByLabelText("UniProt accession to ingest")).toHaveValue("BADACC");
+    expect(await screen.findByText(/No source record was found/i)).toBeInTheDocument();
+    expect(screen.getByText(/Ingestion Error/i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Protein accession to ingest")).toHaveValue("BADACC");
   });
 
   it("prevents duplicate submissions while a request is in flight", async () => {
@@ -106,13 +125,12 @@ describe("Protein Ingestion (BL-04)", () => {
     render(<ExplorePage />);
     fillAccession("P69905");
 
-    const button = screen.getByRole("button", { name: "Ingest" });
-    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: /Ingest Accession/i }));
 
     await waitFor(() => expect(mocks.ingestProtein).toHaveBeenCalledTimes(1));
-    expect(button).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Ingesting Target/i })).toBeDisabled();
 
-    fireEvent.click(button);
+    fireEvent.click(screen.getByRole("button", { name: /Ingesting Target/i }));
     expect(mocks.ingestProtein).toHaveBeenCalledTimes(1);
 
     resolveIngest?.(ingestionResponse());
@@ -142,18 +160,23 @@ describe("Protein Ingestion (BL-04)", () => {
     );
 
     render(<ExplorePage />);
-    fireEvent.change(screen.getByLabelText("Search query"), {
+    fireEvent.change(screen.getByLabelText("Protein search query"), {
       target: { value: "hemoglobin beta" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Search$/ }));
 
     await screen.findByText("Hemoglobin subunit beta");
     // Searching must not ingest anything automatically.
     expect(mocks.ingestProtein).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: /Ingest P68871/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Ingest Record/i }));
 
-    await waitFor(() => expect(mocks.ingestProtein).toHaveBeenCalledWith("P68871"));
+    await waitFor(() =>
+      expect(mocks.ingestProtein).toHaveBeenCalledWith(
+        { accession: "P68871" },
+        undefined
+      )
+    );
     expect(await screen.findByText("Created")).toBeInTheDocument();
   });
 });

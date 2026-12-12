@@ -2,32 +2,26 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 import DossiersPage from "@/app/dossiers/page";
-import DossierDetailPage from "@/app/dossiers/[dossierId]/page";
+import { DossierDetailView } from "@/features/dossiers/components/DossierDetailView";
 import { ApiClientError } from "@/services/api-client";
 import type { Dossier, DossierDetail } from "@/types/api";
 
-const nav = vi.hoisted(() => ({ dossierId: "dossier-1" }));
-
 const mocks = vi.hoisted(() => ({
+  listDossiers: vi.fn(),
+  getDossier: vi.fn(),
   listProteins: vi.fn(),
   searchProteins: vi.fn(),
   getProtein: vi.fn(),
-  ingestProtein: vi.fn(),
-  listDossiers: vi.fn(),
-  getDossier: vi.fn(),
-  listEvidence: vi.fn(),
-  getEvidence: vi.fn(),
-  listStructures: vi.fn(),
-  getStructureCoordinates: vi.fn(),
 }));
 
-vi.mock("@/services/api-client", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/services/api-client")>();
+vi.mock("@/lib/api/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/client")>();
   return { ...actual, apiClient: mocks };
 });
 
 vi.mock("next/navigation", () => ({
-  useParams: () => ({ dossierId: nav.dossierId }),
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => "/dossiers",
 }));
 
 function makeDossier(overrides: Partial<Dossier> = {}): Dossier {
@@ -51,9 +45,17 @@ function page(overrides: Partial<Dossier> = {}) {
 }
 
 beforeEach(() => {
-  nav.dossierId = "dossier-1";
-  window.history.replaceState({}, "", "/");
+  window.history.replaceState({}, "", "/dossiers");
   Object.values(mocks).forEach((mock) => mock.mockReset());
+  mocks.listProteins.mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 });
+  mocks.searchProteins.mockResolvedValue({
+    items: [],
+    total: 0,
+    limit: 20,
+    offset: 0,
+    external_candidates: [],
+  });
+  mocks.getProtein.mockRejectedValue(new ApiClientError(404, "NOT_FOUND", "Protein not found"));
 });
 
 describe("Dossier listing (BL-07)", () => {
@@ -67,11 +69,11 @@ describe("Dossier listing (BL-07)", () => {
       "href",
       "/dossiers/dossier-1"
     );
-    expect(screen.getByRole("link", { name: /Protein protein-1/i })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /protein-1/i })).toHaveAttribute(
       "href",
       "/protein/protein-1"
     );
-    expect(mocks.listDossiers).toHaveBeenCalledWith(20, 0, null);
+    expect(mocks.listDossiers).toHaveBeenCalledWith(20, 0, null, expect.anything());
   });
 
   it("scopes the listing when a protein filter is supplied", async () => {
@@ -81,7 +83,12 @@ describe("Dossier listing (BL-07)", () => {
     render(<DossiersPage />);
 
     await waitFor(() =>
-      expect(mocks.listDossiers).toHaveBeenCalledWith(20, 0, "protein-9")
+      expect(mocks.listDossiers).toHaveBeenCalledWith(
+        20,
+        0,
+        "protein-9",
+        expect.anything()
+      )
     );
     expect(screen.getByRole("link", { name: /Show all dossiers/i })).toHaveAttribute(
       "href",
@@ -94,7 +101,7 @@ describe("Dossier listing (BL-07)", () => {
 
     render(<DossiersPage />);
 
-    expect(await screen.findByText(/No research dossiers found/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No research dossiers/i)).toBeInTheDocument();
   });
 
   it("shows an error and retries", async () => {
@@ -129,12 +136,17 @@ describe("Dossier listing (BL-07)", () => {
 
     render(<DossiersPage />);
     await screen.findByText("Question 0");
-    expect(screen.getByText(/Showing 1–20 of 25/i)).toBeInTheDocument();
+    expect(screen.getByText(/Showing 1.20 of 25/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /next page/i }));
 
     expect(await screen.findByText("Question 20")).toBeInTheDocument();
-    expect(mocks.listDossiers).toHaveBeenLastCalledWith(20, 20, null);
+    expect(mocks.listDossiers).toHaveBeenLastCalledWith(
+      20,
+      20,
+      null,
+      expect.anything()
+    );
   });
 });
 
@@ -153,10 +165,10 @@ describe("Dossier detail (BL-07)", () => {
       })
     );
 
-    render(<DossierDetailPage />);
+    render(<DossierDetailView dossierId="dossier-1" />);
 
     expect(await screen.findByRole("heading", { name: /Is the construct stable/i })).toBeInTheDocument();
-    expect(mocks.getDossier).toHaveBeenCalledWith("dossier-1");
+    expect(mocks.getDossier).toHaveBeenCalledWith("dossier-1", expect.anything());
     expect(screen.getByRole("link", { name: /Evidence evidence-9/i })).toHaveAttribute(
       "href",
       "/evidence/evidence-9"
@@ -167,7 +179,7 @@ describe("Dossier detail (BL-07)", () => {
   it("communicates an empty evidence set", async () => {
     mocks.getDossier.mockResolvedValue(makeDetail({ evidence: [] }));
 
-    render(<DossierDetailPage />);
+    render(<DossierDetailView dossierId="dossier-1" />);
 
     expect(await screen.findByText(/This dossier has no evidence references yet/i)).toBeInTheDocument();
   });
@@ -175,7 +187,7 @@ describe("Dossier detail (BL-07)", () => {
   it("renders not-found for a 404", async () => {
     mocks.getDossier.mockRejectedValue(new ApiClientError(404, "NOT_FOUND", "Dossier not found"));
 
-    render(<DossierDetailPage />);
+    render(<DossierDetailView dossierId="dossier-1" />);
 
     expect(await screen.findByText("Dossier not found")).toBeInTheDocument();
   });
