@@ -796,10 +796,78 @@
           }
         }
       }
+    },
+    "/api/v1/dashboard/summary": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Summary of persisted records and recent activity",
+        "description": "Return persisted counts plus recent proteins and dossiers.\n\nCounts are real aggregates over persisted rows. Recent lists use actual DB\ntimestamps and are bounded by a documented window; an empty database returns\nzero counts and empty collections.",
+        "operationId": "get_dashboard_summary_api_v1_dashboard_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSummaryRead"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/overview": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Distribution analytics over persisted records",
+        "description": "Return grouped distributions over persisted records.\n\nOnly distributions reliably computable from stored columns are returned.\nTime-series are intentionally not exposed (no portable cross-database date\nbucketing), and missing values are preserved as explicit categories.",
+        "operationId": "get_analytics_overview_api_v1_analytics_overview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsOverviewRead"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AnalyticsOverviewRead": {
+        "properties": {
+          "proteins": {
+            "$ref": "#/components/schemas/ProteinAnalytics"
+          },
+          "dossiers": {
+            "$ref": "#/components/schemas/DossierAnalytics"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/EvidenceAnalytics"
+          },
+          "structures": {
+            "$ref": "#/components/schemas/StructureAnalytics"
+          }
+        },
+        "type": "object",
+        "required": [
+          "proteins",
+          "dossiers",
+          "evidence",
+          "structures"
+        ],
+        "title": "AnalyticsOverviewRead"
+      },
       "ConstructRead": {
         "properties": {
           "id": {
@@ -959,6 +1027,93 @@
         ],
         "title": "ConstructRead"
       },
+      "DashboardCounts": {
+        "properties": {
+          "proteins": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Proteins"
+          },
+          "dossiers": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Dossiers"
+          },
+          "evidence": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Evidence"
+          },
+          "structures": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Structures"
+          }
+        },
+        "type": "object",
+        "required": [
+          "proteins",
+          "dossiers",
+          "evidence",
+          "structures"
+        ],
+        "title": "DashboardCounts",
+        "description": "Persisted record counts. Every value is a real aggregate over the DB."
+      },
+      "DashboardSummaryRead": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/DashboardCounts"
+          },
+          "recent_window_days": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Recent Window Days"
+          },
+          "recent_proteins": {
+            "items": {
+              "$ref": "#/components/schemas/ProteinRead"
+            },
+            "type": "array",
+            "title": "Recent Proteins"
+          },
+          "recent_dossiers": {
+            "items": {
+              "$ref": "#/components/schemas/DossierRead"
+            },
+            "type": "array",
+            "title": "Recent Dossiers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "counts",
+          "recent_window_days"
+        ],
+        "title": "DashboardSummaryRead",
+        "description": "Operational dashboard summary derived from persisted records.\n\n``recent_proteins`` / ``recent_dossiers`` are bounded by\n``recent_window_days`` (actual DB timestamps) and ordered newest-first with\na stable tie-break on the primary key. Empty databases return zero counts\nand empty collections."
+      },
+      "DossierAnalytics": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total"
+          },
+          "by_status": {
+            "items": {
+              "$ref": "#/components/schemas/DossierStatusCount"
+            },
+            "type": "array",
+            "title": "By Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "title": "DossierAnalytics"
+      },
       "DossierDetailRead": {
         "properties": {
           "id": {
@@ -1083,6 +1238,25 @@
         "title": "DossierStatus",
         "description": "Provisional lifecycle state of a research dossier.\n\nThis vocabulary is intentionally minimal. It is not a scientific value and\ndoes not encode scientific certainty; expand only with team review."
       },
+      "DossierStatusCount": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "count"
+        ],
+        "title": "DossierStatusCount"
+      },
       "ErrorDetail": {
         "properties": {
           "code": {
@@ -1128,6 +1302,27 @@
           "error"
         ],
         "title": "ErrorResponse"
+      },
+      "EvidenceAnalytics": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total"
+          },
+          "by_verification_status": {
+            "items": {
+              "$ref": "#/components/schemas/VerificationStatusCount"
+            },
+            "type": "array",
+            "title": "By Verification Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "title": "EvidenceAnalytics"
       },
       "EvidenceRead": {
         "properties": {
@@ -1257,6 +1452,33 @@
         "title": "IngestionStatus",
         "description": "Whether an accession-specific ingestion created, updated, or matched a record."
       },
+      "OrganismCount": {
+        "properties": {
+          "organism": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organism"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "organism",
+          "count"
+        ],
+        "title": "OrganismCount",
+        "description": "Protein count per organism. ``organism`` is ``null`` when not recorded."
+      },
       "PaginatedResponse_DossierRead_": {
         "properties": {
           "items": {
@@ -1380,6 +1602,34 @@
           "offset"
         ],
         "title": "PaginatedResponse[StructureRead]"
+      },
+      "ProteinAnalytics": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total"
+          },
+          "by_organism": {
+            "items": {
+              "$ref": "#/components/schemas/OrganismCount"
+            },
+            "type": "array",
+            "title": "By Organism"
+          },
+          "by_source": {
+            "items": {
+              "$ref": "#/components/schemas/SourceCount"
+            },
+            "type": "array",
+            "title": "By Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "title": "ProteinAnalytics"
       },
       "ProteinIngestionRequest": {
         "properties": {
@@ -1698,6 +1948,54 @@
         ],
         "title": "ReadinessResponse"
       },
+      "SourceCount": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "count"
+        ],
+        "title": "SourceCount",
+        "description": "Record count per source (e.g. ``uniprot``, ``rcsb``)."
+      },
+      "StructureAnalytics": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total"
+          },
+          "by_type": {
+            "items": {
+              "$ref": "#/components/schemas/StructureTypeCount"
+            },
+            "type": "array",
+            "title": "By Type"
+          },
+          "by_source": {
+            "items": {
+              "$ref": "#/components/schemas/SourceCount"
+            },
+            "type": "array",
+            "title": "By Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "title": "StructureAnalytics"
+      },
       "StructureCoordinatesRead": {
         "properties": {
           "structure_id": {
@@ -1895,6 +2193,25 @@
         "title": "StructureType",
         "description": "Explicit distinction between experimental and predicted 3D structures."
       },
+      "StructureTypeCount": {
+        "properties": {
+          "structure_type": {
+            "type": "string",
+            "title": "Structure Type"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "structure_type",
+          "count"
+        ],
+        "title": "StructureTypeCount"
+      },
       "ValidationError": {
         "properties": {
           "loc": {
@@ -1945,6 +2262,25 @@
         ],
         "title": "VerificationStatus",
         "description": "Explicit human/system verification state, separate from numeric confidence."
+      },
+      "VerificationStatusCount": {
+        "properties": {
+          "verification_status": {
+            "type": "string",
+            "title": "Verification Status"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verification_status",
+          "count"
+        ],
+        "title": "VerificationStatusCount"
       }
     }
   }

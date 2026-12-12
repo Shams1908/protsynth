@@ -1,7 +1,9 @@
 import { env } from "@/lib/env";
 import type {
+  AnalyticsOverview,
   ApiErrorResponse,
   Construct,
+  DashboardSummary,
   Dossier,
   DossierDetail,
   Evidence,
@@ -165,6 +167,16 @@ export class ProtSynthApiClient {
 
   getDossier(dossierId: string): Promise<DossierDetail> {
     return this.request<DossierDetail>(`/api/v1/dossiers/${encodeURIComponent(dossierId)}`);
+  }
+
+  /** Persisted record counts plus recent proteins and dossiers. */
+  getDashboardSummary(): Promise<DashboardSummary> {
+    return this.request<DashboardSummary>("/api/v1/dashboard/summary");
+  }
+
+  /** Database-derived distribution analytics (no time-series). */
+  getAnalyticsOverview(): Promise<AnalyticsOverview> {
+    return this.request<AnalyticsOverview>("/api/v1/analytics/overview");
   }
 }
 

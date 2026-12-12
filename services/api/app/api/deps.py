@@ -12,11 +12,14 @@ from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.integrations.rcsb.client import RcsbPdbClient
 from app.integrations.uniprot.client import UniProtClient
+from app.modules.analytics.service import AnalyticsService
+from app.modules.dashboard.service import DashboardService
 from app.modules.proteins.service import ProteinIngestionService, ProteinSearchService
 from app.modules.structures.service import StructureCoordinateService
 from app.pipelines.ingestion.protein_ingestion import ProteinIngestionPipeline
 from app.pipelines.normalization.protein_normalizer import ProteinNormalizer
 from app.repositories.dossier_repository import DossierRepository
+from app.repositories.evidence_repository import EvidenceRepository
 from app.repositories.protein_repository import ProteinRepository
 from app.repositories.structure_repository import StructureRepository
 
@@ -104,3 +107,28 @@ def get_structure_coordinate_service(
 ) -> StructureCoordinateService:
     """Compose the structure-coordinate service from its P2/P3 dependencies."""
     return StructureCoordinateService(repository=StructureRepository(db), client=client)
+
+
+def get_evidence_repository(db: Session = Depends(get_db_session)) -> EvidenceRepository:
+    """Build an evidence repository bound to the request session."""
+    return EvidenceRepository(db)
+
+
+def get_dashboard_service(db: Session = Depends(get_db_session)) -> DashboardService:
+    """Compose the dashboard summary service from repository aggregates."""
+    return DashboardService(
+        protein_repository=ProteinRepository(db),
+        dossier_repository=DossierRepository(db),
+        evidence_repository=EvidenceRepository(db),
+        structure_repository=StructureRepository(db),
+    )
+
+
+def get_analytics_service(db: Session = Depends(get_db_session)) -> AnalyticsService:
+    """Compose the analytics overview service from repository aggregates."""
+    return AnalyticsService(
+        protein_repository=ProteinRepository(db),
+        dossier_repository=DossierRepository(db),
+        evidence_repository=EvidenceRepository(db),
+        structure_repository=StructureRepository(db),
+    )

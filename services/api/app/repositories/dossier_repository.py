@@ -1,5 +1,7 @@
 """Dossier repository: dossiers and their evidence sets."""
 
+from datetime import datetime
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -73,3 +75,13 @@ class DossierRepository(BaseRepository[Dossier]):
             .offset(offset)
         )
         return list(self.session.scalars(stmt).all()), int(total or 0)
+
+    def list_recent_updated(self, since: datetime, limit: int = 5) -> list[Dossier]:
+        """Most-recently-updated dossiers at/after ``since`` (stable tie-break on id)."""
+        stmt = (
+            select(Dossier)
+            .where(Dossier.updated_at >= since)
+            .order_by(Dossier.updated_at.desc(), Dossier.id)
+            .limit(limit)
+        )
+        return list(self.session.scalars(stmt).all())

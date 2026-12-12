@@ -75,6 +75,18 @@ class ProteinRepository(BaseRepository[Protein]):
             limit=limit, offset=offset, order_by=(Protein.created_at, Protein.id)
         )
 
+    def list_recent_created(
+        self, since: datetime, limit: int = 5
+    ) -> list[Protein]:
+        """Newest-first proteins created at/after ``since`` (stable tie-break on id)."""
+        stmt = (
+            select(Protein)
+            .where(Protein.created_at >= since)
+            .order_by(Protein.created_at.desc(), Protein.id)
+            .limit(limit)
+        )
+        return list(self.session.scalars(stmt).all())
+
     def search_local(
         self, query: str, organism: str | None = None, limit: int = 20, offset: int = 0
     ) -> list[Protein]:

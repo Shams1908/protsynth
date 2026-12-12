@@ -12,6 +12,7 @@ interface NavItem {
 
 const PRIMARY_NAV_ITEMS: readonly NavItem[] = [
   { href: "/", label: "Home" },
+  { href: "/dashboard", label: "Dashboard" },
   {
     href: "/explore",
     label: "Explore",

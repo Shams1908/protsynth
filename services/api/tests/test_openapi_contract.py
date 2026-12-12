@@ -41,3 +41,12 @@ def test_openapi_contract_exposes_wave_2_routes() -> None:
     assert "/api/v1/structures" in paths
     assert "/api/v1/structures/{structure_id}/coordinates" in paths
     assert "StructureCoordinatesRead" in schema["components"]["schemas"]
+
+
+def test_openapi_contract_exposes_wave_3_routes() -> None:
+    schema = create_app().openapi()
+    paths = schema["paths"]
+    assert "/api/v1/dashboard/summary" in paths
+    assert "/api/v1/analytics/overview" in paths
+    assert "DashboardSummaryRead" in schema["components"]["schemas"]
+    assert "AnalyticsOverviewRead" in schema["components"]["schemas"]

@@ -23,6 +23,20 @@ The machine-readable OpenAPI 3.1 specification is exported from FastAPI to `pack
 - `GET /api/v1/structures/{structure_id}/coordinates` — Retrieve PDB coordinates for a persisted structure through the RCSB integration. The external PDB id is resolved from the persisted record; no client-supplied URL is accepted. Errors distinguish not-found (`404`), unavailable external structure (`404`), upstream timeout (`504`), and integration/invalid-data failures (`502`).
 - `GET /api/v1/evidence?entity_type=protein&entity_id={uuid}` — Paginated evidence associated with a supported persisted entity. `protein` is the only supported discriminator today; unsupported types return `422 UNSUPPORTED_ENTITY_TYPE`.
 - `GET /api/v1/evidence/{evidence_id}` — Fetch evidence record by internal UUID (`404 NOT_FOUND` if absent).
+- `GET /api/v1/dashboard/summary` — Persisted counts (`proteins`, `dossiers`, `evidence`, `structures`) plus recent proteins and dossiers. Recent lists use real DB timestamps and are bounded by a documented window (`recent_window_days = 30`), ordered newest-first with a stable tie-break on the UUID. An empty database returns zero counts and empty collections.
+- `GET /api/v1/analytics/overview` — Database-derived distributions only: proteins by organism and source, dossiers by status, evidence by verification status, structures by type and source. No time-series are exposed (see below).
+
+### Operational semantics
+
+- `GET /health` is a **liveness** probe: it never calls external services or the database and returns only `status`, `service`, `version`, `environment` (no credentials, connection strings, or infrastructure details).
+- `GET /ready` is a **readiness** probe: it executes a lightweight `SELECT 1` against the database. It returns `200` with `database = "connected"` when reachable, and `503` with `status = "degraded"`, `database = "unavailable"` when the database is not reachable. A database failure is never reported as healthy readiness.
+
+### Metric definitions and time semantics
+
+- Dashboard `counts.*` are `COUNT(*)` aggregates over the persisted tables. External search candidates and synthetic/demo structures are never counted (they are not persisted).
+- `recent_window_days` (currently `30`) bounds the dashboard's `recent_proteins` (by `proteins.created_at`) and `recent_dossiers` (by `dossiers.updated_at`). Windows are computed against the current UTC time; timestamps are stored as timezone-aware values.
+- Analytics distributions are computed with SQL `GROUP BY`. A missing protein `organism` is returned as `null` (rendered by the client as “Not provided”) rather than being coerced into a real category. Buckets are ordered by descending count then ascending value for determinism across SQLite and PostgreSQL.
+- **Time-series are intentionally not implemented.** Date bucketing (`date_trunc`/`strftime`) and timezone handling differ between SQLite (tests) and PostgreSQL (production); supporting them portably would require dialect-specific SQL, which is out of scope for this wave. No trend data is fabricated.
 
 Search and ingestion are deliberately distinct operations: search is read-only
 and never writes; accession-specific ingestion is the only API path that

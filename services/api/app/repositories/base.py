@@ -21,6 +21,19 @@ class BaseRepository(Generic[ModelT]):
     def get_by_id(self, entity_id: str) -> ModelT | None:
         return self.session.get(self.model, entity_id)
 
+    def count_all(self) -> int:
+        """Return the total number of persisted rows via a COUNT aggregate."""
+        return int(self.session.scalar(select(func.count()).select_from(self.model)) or 0)
+
+    def group_counts(self, column: Any) -> list[tuple[Any, int]]:
+        """Group persisted rows by ``column`` and return ``(value, count)`` pairs.
+
+        Aggregation happens in the database (``GROUP BY``); ordering is left to
+        the caller so results stay deterministic across SQLite and PostgreSQL.
+        """
+        stmt = select(column, func.count()).group_by(column)
+        return [(row[0], int(row[1])) for row in self.session.execute(stmt).all()]
+
     def add(self, entity: ModelT) -> ModelT:
         """Stage a new entity and flush so Python-side defaults are populated.
 

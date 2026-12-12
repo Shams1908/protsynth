@@ -107,4 +107,51 @@ describe("ProtSynthApiClient", () => {
       })
     );
   });
+
+  it("fetches the dashboard summary", async () => {
+    const responseBody = {
+      counts: { proteins: 1, dossiers: 0, evidence: 0, structures: 0 },
+      recent_window_days: 30,
+      recent_proteins: [],
+      recent_dossiers: [],
+    };
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => responseBody,
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const client = new ProtSynthApiClient("http://localhost:8000");
+    const result = await client.getDashboardSummary();
+
+    expect(result.counts.proteins).toBe(1);
+    expect(result.recent_window_days).toBe(30);
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://localhost:8000/api/v1/dashboard/summary",
+      expect.any(Object)
+    );
+  });
+
+  it("fetches the analytics overview", async () => {
+    const responseBody = {
+      proteins: { total: 0, by_organism: [], by_source: [] },
+      dossiers: { total: 0, by_status: [] },
+      evidence: { total: 0, by_verification_status: [] },
+      structures: { total: 0, by_type: [], by_source: [] },
+    };
+    const mockFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => responseBody,
+    });
+    vi.stubGlobal("fetch", mockFetch);
+
+    const client = new ProtSynthApiClient("http://localhost:8000");
+    const result = await client.getAnalyticsOverview();
+
+    expect(result.proteins.total).toBe(0);
+    expect(mockFetch).toHaveBeenCalledWith(
+      "http://localhost:8000/api/v1/analytics/overview",
+      expect.any(Object)
+    );
+  });
 });

@@ -194,3 +194,74 @@ export interface DossierEvidence {
 export interface DossierDetail extends Dossier {
   evidence: DossierEvidence[];
 }
+
+/** Persisted record counts returned by `GET /api/v1/dashboard/summary`. */
+export interface DashboardCounts {
+  proteins: number;
+  dossiers: number;
+  evidence: number;
+  structures: number;
+}
+
+export interface DashboardSummary {
+  counts: DashboardCounts;
+  recent_window_days: number;
+  recent_proteins: Protein[];
+  recent_dossiers: Dossier[];
+}
+
+/** A protein organism bucket; `organism` is `null` when not recorded. */
+export interface OrganismCount {
+  organism: string | null;
+  count: number;
+}
+
+export interface SourceCount {
+  source: string;
+  count: number;
+}
+
+export interface DossierStatusCount {
+  status: string;
+  count: number;
+}
+
+export interface VerificationStatusCount {
+  verification_status: string;
+  count: number;
+}
+
+export interface StructureTypeCount {
+  structure_type: string;
+  count: number;
+}
+
+export interface ProteinAnalytics {
+  total: number;
+  by_organism: OrganismCount[];
+  by_source: SourceCount[];
+}
+
+export interface DossierAnalytics {
+  total: number;
+  by_status: DossierStatusCount[];
+}
+
+export interface EvidenceAnalytics {
+  total: number;
+  by_verification_status: VerificationStatusCount[];
+}
+
+export interface StructureAnalytics {
+  total: number;
+  by_type: StructureTypeCount[];
+  by_source: SourceCount[];
+}
+
+/** Response from `GET /api/v1/analytics/overview`. Distributions only. */
+export interface AnalyticsOverview {
+  proteins: ProteinAnalytics;
+  dossiers: DossierAnalytics;
+  evidence: EvidenceAnalytics;
+  structures: StructureAnalytics;
+}
