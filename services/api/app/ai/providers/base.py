@@ -27,12 +27,18 @@ class EvidenceCitation(BaseModel):
 
 
 class StructuredFinding(BaseModel):
-    """A structured finding grounded strictly in supplied evidence."""
+    """A structured finding grounded strictly in supplied evidence.
+
+    ``support_status`` is optional: when the provider does not assess it, the
+    synthesis layer defaults it honestly (``unassessed`` with citations,
+    ``insufficient`` without). It is never promoted to a verified conclusion.
+    """
 
     statement: str
     finding_type: str
     citations: list[EvidenceCitation] = Field(default_factory=list)
     uncertainties: list[str] = Field(default_factory=list)
+    support_status: str | None = None
 
 
 
@@ -61,10 +67,21 @@ class StructuredResearchResponse(BaseModel):
     uncertainties: list[str] = Field(default_factory=list)
     findings: list[StructuredFinding] = Field(default_factory=list)
     usage: UsageMetadata = Field(default_factory=UsageMetadata)
+    # Additive, user-facing synthesis metadata. Optional so existing providers
+    # and deterministic mocks remain valid.
+    research_question: str | None = None
+    limitations: list[str] = Field(default_factory=list)
+    missing_evidence: list[str] = Field(default_factory=list)
+    suggested_follow_ups: list[str] = Field(default_factory=list)
+    synthesis_version: str | None = None
 
 
 class AIProviderError(Exception):
     """Raised when an AI provider fails, times out, or is misconfigured."""
+
+
+class AIProviderConfigurationError(AIProviderError):
+    """Raised when a provider is selected but not configured with credentials."""
 
 
 class AIProvider(ABC):

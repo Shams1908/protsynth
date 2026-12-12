@@ -147,6 +147,15 @@ sequence a coordinate frame is relative to.
 supplied excerpt, and `evidence_id` must reference an item that was actually
 supplied. When no evidence is supplied, `findings` is empty.
 
+Additive optional fields: `StructuredFinding.support_status`
+(`supported`/`contradicted`/`insufficient`/`unassessed`) and
+`StructuredResearchResponse.research_question`, `limitations`,
+`missing_evidence`, `suggested_follow_ups`, `synthesis_version`. The synthesis
+orchestrator validates every citation against the supplied evidence set and
+rejects (`422 INVALID_SYNTHESIS_OUTPUT`) any unknown evidence id or non-verbatim
+quote. A finding with no citations is accepted only when explicitly marked
+`insufficient`. Persisted AI findings begin `pending` / `unassessed`.
+
 ## Worked example (SYNTHETIC)
 
 The following is fabricated for illustration only — it is not real data.
@@ -308,6 +317,10 @@ Result semantics:
 - `alignment_blocks`: contiguous aligned segments, 1-based inclusive
   (`query_start`, `query_end`, `target_start`, `target_end`).
 - `method`: `"biopython_pairwise"`.
+- `aligned_query` / `aligned_target` (additive): the exact gapped alignment
+  strings produced by the same aligner (`-` denotes a gap), exposed for
+  presentation. They are never recomputed by the API or frontend, and do not
+  change scoring, identity or coverage.
 
 Coordinates:
 

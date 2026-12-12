@@ -13,11 +13,17 @@ from app.db.session import get_db
 from app.integrations.rcsb.client import RcsbPdbClient
 from app.integrations.uniprot.client import UniProtClient
 from app.modules.analytics.service import AnalyticsService
+from app.modules.batch.executor import BatchExecutor, ThreadBatchExecutor
+from app.modules.batch.service import BatchService
+from app.modules.comparisons.service import SequenceComparisonService
 from app.modules.dashboard.service import DashboardService
 from app.modules.proteins.service import ProteinIngestionService, ProteinSearchService
+from app.modules.review.service import ReviewService
 from app.modules.structures.service import StructureCoordinateService
+from app.modules.synthesis.service import SynthesisService
 from app.pipelines.ingestion.protein_ingestion import ProteinIngestionPipeline
 from app.pipelines.normalization.protein_normalizer import ProteinNormalizer
+from app.repositories.comparison_repository import SequenceComparisonRepository
 from app.repositories.dossier_repository import DossierRepository
 from app.repositories.evidence_repository import EvidenceRepository
 from app.repositories.protein_repository import ProteinRepository
@@ -132,3 +138,64 @@ def get_analytics_service(db: Session = Depends(get_db_session)) -> AnalyticsSer
         evidence_repository=EvidenceRepository(db),
         structure_repository=StructureRepository(db),
     )
+
+
+# ---------------------------------------------------------------------------
+# BL-12: deterministic sequence comparison
+# ---------------------------------------------------------------------------
+def get_comparison_repository(
+    db: Session = Depends(get_db_session),
+) -> SequenceComparisonRepository:
+    """Build a sequence-comparison repository bound to the request session."""
+    return SequenceComparisonRepository(db)
+
+
+def get_sequence_comparison_service(
+    db: Session = Depends(get_db_session),
+) -> SequenceComparisonService:
+    """Compose the comparison service (reuses the P3 ``SequenceComparer``)."""
+    return SequenceComparisonService(session=db)
+
+
+# ---------------------------------------------------------------------------
+# BL-11: human review
+# ---------------------------------------------------------------------------
+def get_review_service(db: Session = Depends(get_db_session)) -> ReviewService:
+    """Build the review service bound to the request session."""
+    return ReviewService(session=db)
+
+
+# ---------------------------------------------------------------------------
+# BL-09: evidence-grounded AI synthesis
+# ---------------------------------------------------------------------------
+def get_synthesis_service(
+    db: Session = Depends(get_db_session),
+    provider: AIProvider = Depends(get_ai_provider),
+) -> SynthesisService:
+    """Compose the synthesis service from the existing AI provider abstraction."""
+    return SynthesisService(session=db, provider=provider)
+
+
+# ---------------------------------------------------------------------------
+# BL-13: batch processing
+# ---------------------------------------------------------------------------
+def _build_batch_pipeline() -> ProteinIngestionPipeline:
+    """Build a fresh UniProt retrieval→normalization pipeline for a batch run."""
+    settings = get_settings()
+    return ProteinIngestionPipeline(
+        client=UniProtClient(timeout_seconds=settings.http_timeout_seconds),
+        normalizer=ProteinNormalizer(),
+    )
+
+
+def get_batch_executor() -> BatchExecutor:
+    """Resolve the in-process batch executor (overridable in tests)."""
+    return ThreadBatchExecutor(pipeline_factory=_build_batch_pipeline)
+
+
+def get_batch_service(
+    db: Session = Depends(get_db_session),
+    executor: BatchExecutor = Depends(get_batch_executor),
+) -> BatchService:
+    """Compose the batch service with the configured executor."""
+    return BatchService(session=db, executor=executor)

@@ -52,3 +52,43 @@ Defined in `app/domain/enums.py` and intentionally kept separate (see
 
 The pre-existing `verification_status` vocabulary (`unverified`, `verified`,
 `rejected`, `disputed`) is unchanged.
+
+## Final Core Features (migration `20261212_0003`)
+
+Additive migration for BL-12 (sequence comparison), BL-11 (human review) and
+BL-13 (batch processing). No existing column is removed or renamed.
+
+### New tables
+
+13. **`sequence_comparisons`** — Reproducible deterministic comparisons:
+    `id`, `query_protein_id` / `target_protein_id` (nullable FK → `proteins`,
+    `ON DELETE SET NULL`), `query_sequence_checksum` / `target_sequence_checksum`,
+    lengths, coordinate frames, `algorithm`, `algorithm_version`,
+    `alignment_config` (JSON), `result_payload` (JSON — the P3 result verbatim),
+    `provenance` (JSON), `created_at`.
+14. **`batch_jobs`** — Observable batch orchestration: `id`, `job_type`, `status`,
+    `total_items`, `completed_items`, `failed_items`, `skipped_items`,
+    `idempotency_key` (unique, nullable), `submitted_by`, `cancel_requested`,
+    `error_message`, `created_at`, `started_at`, `completed_at`.
+15. **`batch_job_items`** — Per-item state with isolated outcomes: `id`,
+    `batch_id` (FK → `batch_jobs`, `ON DELETE CASCADE`), `sequence_index`,
+    `item_key`, `status`, `attempts`, `retryable`, `input_payload`,
+    `result_payload`, `error_code`, `error_message`, timestamps. **`UNIQUE(batch_id,
+    item_key)`** prevents duplicate processing within one job.
+
+### Additive columns on existing tables
+
+| Table | New columns |
+| :--- | :--- |
+| `findings` | `version` (`INTEGER NOT NULL DEFAULT 0`) — optimistic-locking version for review decisions |
+| `review_records` | `previous_status` (nullable), `record_type` (`decision`/`annotation`) |
+
+### Status vocabularies (added in `app/domain/enums.py`)
+
+- `ReviewRecordType`: `decision`, `annotation`
+- `BatchJobStatus`: `queued`, `running`, `completed`, `completed_with_errors`, `failed`, `cancelled`
+- `BatchItemStatus`: `pending`, `running`, `completed`, `failed`, `skipped`, `cancelled`
+
+Review history is append-only: `review_records` rows are never updated or
+deleted, and a decision never overwrites the original finding statement,
+citations or evidence.

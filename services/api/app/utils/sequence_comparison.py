@@ -110,6 +110,8 @@ class SequenceComparer:
                 target_coordinate_system=target_coordinate_system,
                 differences=[],
                 alignment_blocks=[],
+                aligned_query="",
+                aligned_target="",
             )
 
         if not query or not target:
@@ -144,6 +146,8 @@ class SequenceComparer:
             target_coordinate_system=target_coordinate_system,
             differences=differences,
             alignment_blocks=query_blocks,
+            aligned_query=query_gapped,
+            aligned_target=target_gapped,
         )
 
     @staticmethod

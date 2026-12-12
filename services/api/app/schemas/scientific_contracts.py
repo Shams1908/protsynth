@@ -211,6 +211,11 @@ class SequenceComparisonResult(BaseModel):
     differences: list[SequenceDifference] = Field(default_factory=list)
     alignment_blocks: list[dict[str, int]] = Field(default_factory=list)
     method: str = "biopython_pairwise"
+    # Additive presentation fields: the exact gapped alignment strings produced
+    # by the same aligner (``-`` denotes a gap). They are derived directly from
+    # the deterministic alignment and never recomputed by the API/frontend.
+    aligned_query: str | None = None
+    aligned_target: str | None = None
 
 
 @runtime_checkable

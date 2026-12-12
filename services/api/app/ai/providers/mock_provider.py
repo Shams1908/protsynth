@@ -34,6 +34,9 @@ class MockAIProvider(AIProvider):
                 uncertainties=["No supporting evidence provided in request context."],
                 findings=[],
                 usage=UsageMetadata(prompt_tokens=0, completion_tokens=0, total_tokens=0),
+                research_question=request.question,
+                limitations=[_MOCK_DISCLAIMER],
+                synthesis_version="mock-1",
             )
 
         # One finding per supplied evidence item. The quote is the supplied
@@ -50,6 +53,7 @@ class MockAIProvider(AIProvider):
                 uncertainties=[
                     "Mock provider: no scientific conclusion is drawn from supplied evidence."
                 ],
+                support_status="unassessed",
             )
             for item in request.evidence_context
         ]
@@ -65,4 +69,7 @@ class MockAIProvider(AIProvider):
             uncertainties=[_MOCK_DISCLAIMER],
             findings=findings,
             usage=UsageMetadata(prompt_tokens=0, completion_tokens=0, total_tokens=0),
+            research_question=request.question,
+            limitations=[_MOCK_DISCLAIMER],
+            synthesis_version="mock-1",
         )

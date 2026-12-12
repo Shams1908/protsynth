@@ -34,9 +34,14 @@ def make_protein(
     return protein
 
 
-def make_dossier(db_session: Session, protein_id: str, status: str = "open") -> None:
+def make_dossier(
+    db_session: Session,
+    protein_id: str,
+    status: str = "open",
+    question: str = "Q",
+) -> None:
     DossierRepository(db_session).create(
-        protein_id=protein_id, research_question="Q", status=status
+        protein_id=protein_id, research_question=question, status=status
     )
     db_session.commit()
 
@@ -97,9 +102,11 @@ def test_analytics_protein_grouping_and_ordering(
 
 def test_analytics_dossier_status_grouping(client: TestClient, db_session: Session) -> None:
     protein = make_protein(db_session, "AN_ACC_D")
-    make_dossier(db_session, protein.id, status="open")
-    make_dossier(db_session, protein.id, status="open")
-    make_dossier(db_session, protein.id, status="closed")
+    # A protein may only have one dossier per research question, so distinct
+    # questions are used to produce multiple dossiers for the grouping test.
+    make_dossier(db_session, protein.id, status="open", question="Q1")
+    make_dossier(db_session, protein.id, status="open", question="Q2")
+    make_dossier(db_session, protein.id, status="closed", question="Q3")
 
     body = client.get("/api/v1/analytics/overview").json()
 

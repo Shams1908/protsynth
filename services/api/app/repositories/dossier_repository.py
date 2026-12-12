@@ -30,6 +30,16 @@ class DossierRepository(BaseRepository[Dossier]):
         )
         return self.add(dossier)
 
+    def get_by_protein_and_question(
+        self, protein_id: str, research_question: str
+    ) -> Dossier | None:
+        """Find an existing dossier for the same protein and question."""
+        stmt = select(Dossier).where(
+            Dossier.protein_id == protein_id,
+            Dossier.research_question == research_question,
+        )
+        return self.session.scalar(stmt)
+
     def add_evidence(self, dossier_id: str, evidence_id: str) -> DossierEvidence:
         """Link one evidence record into a dossier's evidence set.
 

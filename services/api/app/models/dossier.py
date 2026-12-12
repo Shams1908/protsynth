@@ -8,7 +8,7 @@ and the evidence records in its evidence set.
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Index, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -23,6 +23,19 @@ class Dossier(Base):
     """A research dossier: one research question about one protein."""
 
     __tablename__ = "dossiers"
+    __table_args__ = (
+        # One dossier per (protein, research question). A partial unique index
+        # keeps the guarantee scoped to protein-bound dossiers; a null-protein
+        # scope (if ever supported) is intentionally left unconstrained.
+        Index(
+            "uq_dossiers_protein_question",
+            "protein_id",
+            "research_question",
+            unique=True,
+            sqlite_where=text("protein_id IS NOT NULL"),
+            postgresql_where=text("protein_id IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
     protein_id: Mapped[str] = mapped_column(

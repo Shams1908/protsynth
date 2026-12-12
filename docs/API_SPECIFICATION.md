@@ -44,20 +44,81 @@ retrieves an external source payload and persists it. Only UniProt is wired for
 protein retrieval; RCSB PDB is wired for read-only coordinate retrieval. Europe
 PMC/PubMed, AlphaFold DB, and PDBe-SIFTS remain unimplemented.
 
+### Wave 4 — Sequence Comparison, Human Review, AI Synthesis, Batch (implemented)
+
+#### BL-12 Deterministic sequence comparison
+
+- `POST /api/v1/comparisons/sequence` — Resolve two persisted proteins (or two
+  explicitly supplied sequences), validate/normalize them, compute a global
+  Needleman–Wunsch alignment with the P3 `SequenceComparer`, and persist the
+  result. Request: `SequenceComparisonCreate`; response: `SequenceComparisonRead`.
+  Invalid sequences → `422 INVALID_SEQUENCE`; unknown protein → `404 NOT_FOUND`.
+- `GET /api/v1/comparisons` — Paginated comparison history (newest first),
+  optional `protein_id` scope.
+- `GET /api/v1/comparisons/{comparison_id}` — A persisted comparison
+  (`404 NOT_FOUND` if absent).
+
+The response carries input checksums, identity, coverage, aligned length,
+aligned gapped sequences, typed differences, alignment blocks, coordinate frames,
+algorithm/version, alignment configuration, provenance and creation time. The
+frontend never recomputes an alignment.
+
+#### BL-11 Human review
+
+The review subject is a persisted `Finding` (the review item id is the finding
+UUID). Decisions are append-only `ReviewRecord` rows.
+
+- `GET /api/v1/reviews` — Paginated review items, filterable by
+  `review_status` (default `pending`), `dossier_id`, and `protein_id`.
+- `GET /api/v1/reviews/{finding_id}` — Original finding, support status, resolved
+  evidence citations, AI/run provenance, current version and full history.
+- `POST /api/v1/reviews/{finding_id}/decision` — Record `approved` / `rejected` /
+  `revised` (`ReviewDecisionRequest`). Invalid lifecycle transitions →
+  `409 INVALID_REVIEW_TRANSITION`; stale `expected_version` →
+  `409 REVIEW_CONFLICT`.
+- `POST /api/v1/reviews/{finding_id}/annotations` — Append a reviewer annotation
+  without changing the decision state.
+
+#### BL-09 Evidence-grounded AI synthesis / Copilot
+
+Synthesis is persisted as a `ProcessingRun` of type `ai_synthesis`. Every
+citation is validated against the supplied evidence set (unknown ids and
+non-verbatim quotes reject the output with `422 INVALID_SYNTHESIS_OUTPUT`).
+
+- `POST /api/v1/synthesis` — `SynthesisRequest` (`research_question` + exactly one
+  of `protein_id`/`dossier_id`) → `SynthesisRead`. Creates pending `Finding`
+  rows for researcher review.
+- `GET /api/v1/synthesis` — Paginated syntheses for a protein or dossier;
+  `superseded_by` flags a newer result for the same dossier.
+- `GET /api/v1/synthesis/{synthesis_id}` — One persisted synthesis.
+- `POST /api/v1/copilot/query` — Conversational alias over the same service.
+
+Provider failure is honest: not configured → `503 AI_PROVIDER_UNAVAILABLE`;
+provider error/timeout → `502 AI_PROVIDER_ERROR` / `504 AI_PROVIDER_TIMEOUT`.
+
+#### BL-13 Batch processing
+
+- `POST /api/v1/batches` — Submit up to 50 accessions for the existing
+  `protein_ingestion` workflow (`BatchCreateRequest` → `BatchJobRead`).
+  Invalid/oversized submissions → `422 INVALID_BATCH`.
+- `GET /api/v1/batches` — Paginated batch jobs (optional `status` filter).
+- `GET /api/v1/batches/{batch_id}` — Job plus item-level outcomes.
+- `POST /api/v1/batches/{batch_id}/retry` — Requeue retryable failed items.
+- `POST /api/v1/batches/{batch_id}/cancel` — Cooperative cancellation.
+
+Job statuses: `queued`, `running`, `completed`, `completed_with_errors`,
+`failed`, `cancelled`. Item statuses: `pending`, `running`, `completed`,
+`failed`, `skipped`, `cancelled`. Progress is computed only from persisted item
+state. Runtime limitation: execution is **in-process** (no external worker);
+restart recovery marks interrupted jobs failed rather than completed.
+
 ### Planned, not implemented
 
-The Evidence Engine foundation adds models, Pydantic schemas, and repositories
-for dossiers, findings, processing runs, and source snapshots. Dossier
-**retrieval** is wired (see above); the following remain planned and are
-deliberately absent from the running API:
-
-- `POST /api/v1/dossiers` (dossier creation) — planned.
+- `POST /api/v1/dossiers` (explicit dossier creation) — planned.
 - Evidence set management (`POST /api/v1/dossiers/{dossier_id}/evidence`) — planned.
-- `GET /api/v1/dossiers/{dossier_id}/findings` (with review-status filter) — planned.
-- `POST /api/v1/findings/{finding_id}/review` (revise/approve/reject) — planned.
 - `GET /api/v1/processing-runs` and `GET /api/v1/processing-runs/{run_id}` — planned.
 - `GET /api/v1/source-snapshots/latest` — planned.
-- Residue-mapping and sequence-comparison endpoints — planned.
+- Residue-mapping endpoints — planned.
 
 Endpoints are added only when their deterministic retrieval/mapping logic and
 tests exist. The new Pydantic schemas live in `services/api/app/schemas/` and are

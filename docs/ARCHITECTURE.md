@@ -16,6 +16,8 @@ flowchart TD
         Bio["BioPython Deterministic Sequence Utils"]
         Integrations["Isolated Scientific Integrations"]
         AI["AI Provider Abstraction (Agnes 3.0 Flash / Mock)"]
+        Review["Human Review (append-only audit)"]
+        Batch["Batch Orchestration (in-process executor)"]
         Repos["SQLAlchemy 2.x Repositories"]
     end
 

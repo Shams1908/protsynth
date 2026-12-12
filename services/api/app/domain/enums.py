@@ -83,3 +83,40 @@ class DossierStatus(StrEnum):
 
     OPEN = "open"
     CLOSED = "closed"
+
+
+class ReviewRecordType(StrEnum):
+    """Kind of append-only entry in a finding's review audit trail.
+
+    A ``decision`` changes the finding's review status; an ``annotation`` adds a
+    qualifier without changing the decision state. Both are retained forever.
+    """
+
+    DECISION = "decision"
+    ANNOTATION = "annotation"
+
+
+class BatchJobStatus(StrEnum):
+    """Overall lifecycle state of a batch job.
+
+    ``completed_with_errors`` records partial success (some items failed) rather
+    than pretending the whole job succeeded.
+    """
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    COMPLETED_WITH_ERRORS = "completed_with_errors"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class BatchItemStatus(StrEnum):
+    """Per-item lifecycle state within a batch job."""
+
+    PENDING = "pending"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    SKIPPED = "skipped"
+    CANCELLED = "cancelled"

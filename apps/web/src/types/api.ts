@@ -265,3 +265,269 @@ export interface AnalyticsOverview {
   evidence: EvidenceAnalytics;
   structures: StructureAnalytics;
 }
+
+// ---------------------------------------------------------------------------
+// BL-12: deterministic sequence comparison
+// ---------------------------------------------------------------------------
+export type CoordinateSystem =
+  | "uniprot_canonical"
+  | "construct_relative"
+  | "pdb_author"
+  | "pdb_label";
+
+export type SequenceDifferenceType = "substitution" | "insertion" | "deletion";
+
+export interface SequenceDifference {
+  type: SequenceDifferenceType;
+  query_start: number | null;
+  query_end: number | null;
+  target_start: number | null;
+  target_end: number | null;
+  query_residues: string | null;
+  target_residues: string | null;
+  query_coordinate_system: CoordinateSystem | null;
+  target_coordinate_system: CoordinateSystem | null;
+}
+
+export interface AlignmentBlock {
+  query_start: number;
+  query_end: number;
+  target_start: number;
+  target_end: number;
+}
+
+export interface AlignmentConfig {
+  mode: "global";
+  match_score: number;
+  mismatch_score: number;
+  open_gap_score: number;
+  extend_gap_score: number;
+}
+
+export interface ComparisonInput {
+  protein_id: string | null;
+  accession: string | null;
+  sequence_checksum: string | null;
+  sequence_length: number | null;
+  coordinate_system: CoordinateSystem | null;
+}
+
+export interface SequenceComparison {
+  id: string;
+  query: ComparisonInput;
+  target: ComparisonInput;
+  query_length: number;
+  target_length: number;
+  aligned_length: number;
+  identity: number;
+  coverage: number;
+  differences: SequenceDifference[];
+  alignment_blocks: AlignmentBlock[];
+  aligned_query: string | null;
+  aligned_target: string | null;
+  method: string;
+  algorithm: string;
+  algorithm_version: string | null;
+  alignment_config: Record<string, unknown>;
+  provenance: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface SequenceComparisonRequest {
+  query_protein_id?: string | null;
+  target_protein_id?: string | null;
+  query_sequence?: string | null;
+  target_sequence?: string | null;
+  query_coordinate_system?: CoordinateSystem | null;
+  target_coordinate_system?: CoordinateSystem | null;
+  alignment_config?: AlignmentConfig | null;
+}
+
+// ---------------------------------------------------------------------------
+// Shared processing-run provenance (used by review + synthesis)
+// ---------------------------------------------------------------------------
+export interface ProcessingRun {
+  id: string;
+  dossier_id: string | null;
+  run_type: string;
+  status: "queued" | "running" | "completed" | "failed";
+  retryable: boolean;
+  retry_count: number;
+  error_code: string | null;
+  error_message: string | null;
+  input_payload: Record<string, unknown> | null;
+  output_payload: Record<string, unknown> | null;
+  model_name: string | null;
+  prompt_version: string | null;
+  algorithm_version: string | null;
+  latency_ms: number | null;
+  prompt_tokens: number | null;
+  completion_tokens: number | null;
+  total_tokens: number | null;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+}
+
+// ---------------------------------------------------------------------------
+// BL-11: human review
+// ---------------------------------------------------------------------------
+export type ReviewStatus = "pending" | "approved" | "rejected" | "revised";
+export type SupportStatus = "unassessed" | "supported" | "contradicted" | "insufficient";
+
+export interface EvidenceCitation {
+  evidence_id: string;
+  quote: string;
+}
+
+export interface ResolvedCitation extends EvidenceCitation {
+  evidence: Evidence | null;
+}
+
+export type ReviewRecordType = "decision" | "annotation";
+
+export interface ReviewHistoryEntry {
+  id: string;
+  record_type: ReviewRecordType;
+  reviewer: string;
+  previous_status: ReviewStatus | null;
+  review_status: ReviewStatus;
+  review_notes: string | null;
+  reviewed_at: string;
+}
+
+export interface ReviewItem {
+  finding_id: string;
+  dossier_id: string;
+  protein_id: string | null;
+  statement: string;
+  revised_statement: string | null;
+  finding_type: string;
+  support_status: SupportStatus;
+  review_status: ReviewStatus;
+  version: number;
+  citations: EvidenceCitation[];
+  resolved_citations: ResolvedCitation[];
+  missing_evidence_ids: string[];
+  uncertainties: string[];
+  run: ProcessingRun | null;
+  created_at: string;
+}
+
+export interface ReviewDetail extends ReviewItem {
+  history: ReviewHistoryEntry[];
+}
+
+export interface ReviewDecisionRequest {
+  decision: Exclude<ReviewStatus, "pending">;
+  reviewer?: string | null;
+  notes?: string | null;
+  revised_statement?: string | null;
+  expected_version?: number | null;
+}
+
+// ---------------------------------------------------------------------------
+// BL-09: evidence-grounded AI synthesis
+// ---------------------------------------------------------------------------
+export interface SynthesisFinding {
+  finding_id: string | null;
+  statement: string;
+  finding_type: string;
+  citations: EvidenceCitation[];
+  uncertainties: string[];
+  support_status: SupportStatus;
+}
+
+export interface Synthesis {
+  id: string;
+  dossier_id: string | null;
+  protein_id: string | null;
+  research_question: string;
+  status: string;
+  provider: string | null;
+  model: string | null;
+  prompt_version: string | null;
+  synthesis_version: string | null;
+  summary: string | null;
+  findings: SynthesisFinding[];
+  cited_evidence_ids: string[];
+  evidence_ids_used: string[];
+  uncertainties: string[];
+  limitations: string[];
+  missing_evidence: string[];
+  suggested_follow_ups: string[];
+  error_code: string | null;
+  error_message: string | null;
+  review_required: boolean;
+  superseded_by: string | null;
+  created_at: string;
+}
+
+export interface SynthesisRequest {
+  research_question: string;
+  protein_id?: string | null;
+  dossier_id?: string | null;
+  submitted_by?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// BL-13: batch processing
+// ---------------------------------------------------------------------------
+export type BatchJobStatus =
+  | "queued"
+  | "running"
+  | "completed"
+  | "completed_with_errors"
+  | "failed"
+  | "cancelled";
+
+export type BatchItemStatus =
+  | "pending"
+  | "running"
+  | "completed"
+  | "failed"
+  | "skipped"
+  | "cancelled";
+
+export interface BatchItem {
+  id: string;
+  sequence_index: number;
+  item_key: string;
+  status: BatchItemStatus;
+  attempts: number;
+  retryable: boolean;
+  input_payload: Record<string, unknown> | null;
+  result_payload: Record<string, unknown> | null;
+  error_code: string | null;
+  error_message: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+}
+
+export interface BatchJob {
+  id: string;
+  job_type: string;
+  status: BatchJobStatus;
+  total_items: number;
+  completed_items: number;
+  failed_items: number;
+  skipped_items: number;
+  progress: number;
+  cancel_requested: boolean;
+  error_message: string | null;
+  created_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface BatchJobDetail extends BatchJob {
+  items: BatchItem[];
+}
+
+export interface BatchCreateRequest {
+  job_type?: "protein_ingestion";
+  items: { accession: string }[];
+  idempotency_key?: string | null;
+  submitted_by?: string | null;
+}

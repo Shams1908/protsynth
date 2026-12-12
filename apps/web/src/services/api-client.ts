@@ -2,6 +2,10 @@ import { env } from "@/lib/env";
 import type {
   AnalyticsOverview,
   ApiErrorResponse,
+  BatchCreateRequest,
+  BatchJob,
+  BatchJobDetail,
+  BatchJobStatus,
   Construct,
   DashboardSummary,
   Dossier,
@@ -16,8 +20,17 @@ import type {
   ProteinSearchRequest,
   ProteinSearchResponse,
   ReadinessResponse,
+  ReviewDecisionRequest,
+  ReviewDetail,
+  ReviewHistoryEntry,
+  ReviewItem,
+  ReviewStatus,
+  SequenceComparison,
+  SequenceComparisonRequest,
   Structure,
   StructureCoordinates,
+  Synthesis,
+  SynthesisRequest,
 } from "@/types/api";
 
 export class ApiClientError extends Error {
@@ -177,6 +190,150 @@ export class ProtSynthApiClient {
   /** Database-derived distribution analytics (no time-series). */
   getAnalyticsOverview(): Promise<AnalyticsOverview> {
     return this.request<AnalyticsOverview>("/api/v1/analytics/overview");
+  }
+
+  // -------------------------------------------------------------------------
+  // BL-12: deterministic sequence comparison
+  // -------------------------------------------------------------------------
+  compareSequences(payload: SequenceComparisonRequest): Promise<SequenceComparison> {
+    return this.request<SequenceComparison>("/api/v1/comparisons/sequence", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listComparisons(
+    limit = 20,
+    offset = 0,
+    proteinId?: string | null
+  ): Promise<PaginatedResponse<SequenceComparison>> {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (proteinId) params.set("protein_id", proteinId);
+    return this.request<PaginatedResponse<SequenceComparison>>(
+      `/api/v1/comparisons?${params.toString()}`
+    );
+  }
+
+  getComparison(comparisonId: string): Promise<SequenceComparison> {
+    return this.request<SequenceComparison>(
+      `/api/v1/comparisons/${encodeURIComponent(comparisonId)}`
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // BL-11: human review
+  // -------------------------------------------------------------------------
+  listReviews(params: {
+    review_status?: ReviewStatus | null;
+    dossier_id?: string | null;
+    protein_id?: string | null;
+    limit?: number;
+    offset?: number;
+  } = {}): Promise<PaginatedResponse<ReviewItem>> {
+    const query = new URLSearchParams({
+      limit: String(params.limit ?? 20),
+      offset: String(params.offset ?? 0),
+    });
+    if (params.review_status) query.set("review_status", params.review_status);
+    if (params.dossier_id) query.set("dossier_id", params.dossier_id);
+    if (params.protein_id) query.set("protein_id", params.protein_id);
+    return this.request<PaginatedResponse<ReviewItem>>(`/api/v1/reviews?${query.toString()}`);
+  }
+
+  getReview(findingId: string): Promise<ReviewDetail> {
+    return this.request<ReviewDetail>(`/api/v1/reviews/${encodeURIComponent(findingId)}`);
+  }
+
+  submitReviewDecision(
+    findingId: string,
+    payload: ReviewDecisionRequest
+  ): Promise<ReviewDetail> {
+    return this.request<ReviewDetail>(
+      `/api/v1/reviews/${encodeURIComponent(findingId)}/decision`,
+      { method: "POST", body: JSON.stringify(payload) }
+    );
+  }
+
+  addReviewAnnotation(
+    findingId: string,
+    payload: { notes: string; reviewer?: string | null }
+  ): Promise<ReviewHistoryEntry> {
+    return this.request<ReviewHistoryEntry>(
+      `/api/v1/reviews/${encodeURIComponent(findingId)}/annotations`,
+      { method: "POST", body: JSON.stringify(payload) }
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // BL-09: evidence-grounded AI synthesis
+  // -------------------------------------------------------------------------
+  createSynthesis(payload: SynthesisRequest): Promise<Synthesis> {
+    return this.request<Synthesis>("/api/v1/synthesis", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  copilotQuery(payload: SynthesisRequest): Promise<Synthesis> {
+    return this.request<Synthesis>("/api/v1/copilot/query", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listSyntheses(params: {
+    protein_id?: string | null;
+    dossier_id?: string | null;
+    limit?: number;
+    offset?: number;
+  } = {}): Promise<PaginatedResponse<Synthesis>> {
+    const query = new URLSearchParams({
+      limit: String(params.limit ?? 20),
+      offset: String(params.offset ?? 0),
+    });
+    if (params.protein_id) query.set("protein_id", params.protein_id);
+    if (params.dossier_id) query.set("dossier_id", params.dossier_id);
+    return this.request<PaginatedResponse<Synthesis>>(`/api/v1/synthesis?${query.toString()}`);
+  }
+
+  getSynthesis(synthesisId: string): Promise<Synthesis> {
+    return this.request<Synthesis>(`/api/v1/synthesis/${encodeURIComponent(synthesisId)}`);
+  }
+
+  // -------------------------------------------------------------------------
+  // BL-13: batch processing
+  // -------------------------------------------------------------------------
+  createBatch(payload: BatchCreateRequest): Promise<BatchJob> {
+    return this.request<BatchJob>("/api/v1/batches", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  listBatches(
+    limit = 20,
+    offset = 0,
+    status?: BatchJobStatus | null
+  ): Promise<PaginatedResponse<BatchJob>> {
+    const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
+    if (status) params.set("status", status);
+    return this.request<PaginatedResponse<BatchJob>>(`/api/v1/batches?${params.toString()}`);
+  }
+
+  getBatch(batchId: string): Promise<BatchJobDetail> {
+    return this.request<BatchJobDetail>(`/api/v1/batches/${encodeURIComponent(batchId)}`);
+  }
+
+  retryBatch(batchId: string): Promise<BatchJob> {
+    return this.request<BatchJob>(`/api/v1/batches/${encodeURIComponent(batchId)}/retry`, {
+      method: "POST",
+    });
+  }
+
+  cancelBatch(batchId: string): Promise<BatchJob> {
+    return this.request<BatchJob>(`/api/v1/batches/${encodeURIComponent(batchId)}/cancel`, {
+      method: "POST",
+    });
   }
 }
 

@@ -11,7 +11,7 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, Text
+from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -45,6 +45,10 @@ class Finding(Base):
         String(32), default=ReviewStatus.PENDING.value, index=True, nullable=False
     )
     uncertainties: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
+    # Optimistic-locking version. Every committed review decision increments it
+    # so a concurrent decision carrying a stale version is rejected instead of
+    # silently overwriting the other reviewer's decision.
+    version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False
     )

@@ -1,5 +1,7 @@
 """Domain ORM models exported for Alembic metadata discovery."""
 
+from app.models.batch import BatchJob, BatchJobItem
+from app.models.comparison import SequenceComparison
 from app.models.construct import Construct
 from app.models.dossier import Dossier, DossierEvidence
 from app.models.evidence import Evidence
@@ -13,6 +15,8 @@ from app.models.source_snapshot import SourceSnapshot
 from app.models.structure import Structure
 
 __all__ = [
+    "BatchJob",
+    "BatchJobItem",
     "Construct",
     "Dossier",
     "DossierEvidence",
@@ -23,6 +27,7 @@ __all__ = [
     "Publication",
     "ResidueMapping",
     "ReviewRecord",
+    "SequenceComparison",
     "SourceSnapshot",
     "Structure",
 ]
