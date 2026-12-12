@@ -39,6 +39,13 @@ class Construct(Base):
     source_publication_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("publications.id", ondelete="SET NULL"), index=True, nullable=True
     )
+    # Additive (Evidence Engine foundation): coordinate frame of the construct,
+    # mapping completeness, checksum of the reference sequence, and free-form
+    # provenance. All nullable because older rows predate these concepts.
+    coordinate_system: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    reference_sequence_checksum: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    mapping_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    provenance: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )

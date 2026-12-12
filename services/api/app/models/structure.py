@@ -1,9 +1,9 @@
 """Structure domain ORM model."""
 
 import uuid
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import Float, ForeignKey, String, Text
+from sqlalchemy import JSON, Float, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -39,6 +39,8 @@ class Structure(Base):
     chain_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
     sequence_coverage: Mapped[float | None] = mapped_column(Float, nullable=True)
     structure_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Additive (Evidence Engine foundation): free-form provenance. Nullable.
+    provenance: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
 
     protein: Mapped["Protein"] = relationship("Protein", back_populates="structures")
     construct: Mapped["Construct | None"] = relationship("Construct", back_populates="structures")

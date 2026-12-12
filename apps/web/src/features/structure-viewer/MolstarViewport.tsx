@@ -2,31 +2,111 @@
 
 /**
  * Dedicated Mol* structure viewer boundary.
- *
- * All Mol* imports and WebGL canvas lifecycle management must remain isolated
- * inside `features/structure-viewer/` rather than coupled to unrelated components.
+ * Keeps coordinate rendering separate from metadata-fetching logic while accepting
+ * validated `pdbId` and `structureUrl` props from `Structure` API responses.
  */
 
+import { useCallback } from "react";
+
+import { DEMO_PROTEIN_CATALOG, findProteinById } from "@/data/mock-proteins";
+import {
+  ProteinViewer,
+  type CoordinatesLoader,
+} from "@/features/structure-viewer/ProteinViewer";
+import { apiClient } from "@/lib/api/client";
+import { DEFAULT_CHAIN_PALETTE } from "@/lib/chain-colors";
+import type { StructureType } from "@/types/api";
+import type { ProteinCatalogItem } from "@/types/protsynth";
+
 interface MolstarViewportProps {
+  /** Persisted structure UUID; enables backend-mediated coordinate retrieval. */
+  structureId?: string | null;
   pdbId?: string | null;
-  structureType?: "experimental" | "predicted" | "unknown";
+  structureUrl?: string | null;
+  chainId?: string | null;
+  resolution?: number | null;
+  experimentalMethod?: string | null;
+  structureType?: StructureType;
 }
 
 export function MolstarViewport({
+  structureId = null,
   pdbId = null,
-  structureType = "unknown",
+  structureUrl = null,
+  chainId = null,
+  resolution = null,
+  experimentalMethod = null,
+  structureType = "experimental",
 }: MolstarViewportProps) {
+  const catalogMatch = pdbId ? findProteinById(pdbId) : undefined;
+
+  const target: ProteinCatalogItem = catalogMatch
+    ? {
+        ...catalogMatch,
+        structureType,
+        resolutionAngstrom: resolution ?? catalogMatch.resolutionAngstrom,
+        experimentalMethod: experimentalMethod ?? catalogMatch.experimentalMethod,
+      }
+    : pdbId || structureUrl
+      ? {
+          id: pdbId ?? "live-structure",
+          pdbId: pdbId ?? "STRUCT",
+          uniprotId: "API Record",
+          name: pdbId ? `Structure ${pdbId}` : "Persisted 3D Structure",
+          shortName: pdbId ?? "Persisted Structure",
+          organism: "Persisted API Structure",
+          molecularWeightKda: 0,
+          sequenceLength: 0,
+          resolutionAngstrom: resolution,
+          experimentalMethod: experimentalMethod ?? structureType.toUpperCase(),
+          structureType,
+          functionSummary: "Loaded from GET /api/v1/structures/{id}.",
+          description: "Persisted structure metadata rendered in isolated Mol* viewport.",
+          biologicalProcess: [],
+          catalyticOrBindingSites: [],
+          chains: (chainId ? chainId.split(/[,;/\s]+/).filter(Boolean) : ["A"]).map(
+            (cid, idx) => ({
+              chainId: cid,
+              name: `Chain ${cid}`,
+              region: "Structure Chain",
+              residueRange: "—",
+              residueCount: 0,
+              defaultColor:
+                DEFAULT_CHAIN_PALETTE[idx % DEFAULT_CHAIN_PALETTE.length] ?? "#DFFF00",
+              role: "Structure subunit",
+            })
+          ),
+          secondaryStructures: [],
+          sequencePreview: "",
+          tags: [structureType],
+          interactionsCount: 0,
+          confidenceScore: 1,
+          lastUpdated: "",
+        }
+      : {
+          ...DEMO_PROTEIN_CATALOG[0]!,
+          structureType,
+        };
+
+  const loadCoordinates = useCallback<CoordinatesLoader>(async () => {
+    if (!structureId) {
+      throw new Error("No persisted structure is selected.");
+    }
+    const coordinates = await apiClient.getStructureCoordinates(structureId);
+    return {
+      pdbText: coordinates.coordinates,
+      sourceLabel: `${coordinates.source} via ProtSynth API • ${coordinates.pdb_id}`,
+    };
+  }, [structureId]);
+
   return (
-    <div className="flex h-80 flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-950/5 p-6 text-center">
-      <p className="text-sm font-semibold text-slate-900">Mol* 3D Structure Viewport Boundary</p>
-      <p className="mt-1 max-w-md text-xs text-slate-600">
-        {pdbId
-          ? `Ready to load ${structureType} structure ${pdbId} via Mol* plugin.`
-          : "Select an experimental (RCSB PDB) or predicted (AlphaFold DB) structure to initialize the Mol* canvas."}
-      </p>
-      <span className="mt-3 rounded bg-slate-200 px-2 py-0.5 font-mono text-[11px] text-slate-700">
-        structure_type: {structureType}
-      </span>
+    <div className="h-[520px] w-full overflow-hidden rounded border border-[#24262B] bg-[#050505]">
+      <ProteinViewer
+        protein={target}
+        loadCoordinates={structureId ? loadCoordinates : undefined}
+        structureUrl={structureUrl}
+        navigateOnModelClick={false}
+      />
     </div>
   );
 }

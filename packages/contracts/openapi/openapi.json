@@ -1,4 +1,4 @@
-﻿{
+{
   "openapi": "3.1.0",
   "info": {
     "title": "ProtSynth API",
@@ -56,6 +56,7 @@
           "proteins"
         ],
         "summary": "List proteins stored in the repository",
+        "description": "List persisted proteins (deterministic order, no external retrieval).",
         "operationId": "list_proteins_api_v1_proteins_get",
         "parameters": [
           {
@@ -111,8 +112,8 @@
         "tags": [
           "proteins"
         ],
-        "summary": "Search arbitrary proteins across local store and external databases",
-        "description": "Placeholder endpoint until UniProt/external ingestion pipelines are enabled.",
+        "summary": "Search persisted proteins and surface non-persisted external candidates",
+        "description": "Search proteins without persisting anything.\n\nPersisted matches are returned as ``items``. When the local store yields no\nmatch, the external UniProt index is consulted and its matches are returned\nas non-persisted ``external_candidates`` (they have no internal identity and\nare never written to the database).",
         "operationId": "search_proteins_api_v1_proteins_search_post",
         "requestBody": {
           "content": {
@@ -130,13 +131,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PaginatedResponse_ProteinRead_"
+                  "$ref": "#/components/schemas/ProteinSearchResponse"
                 }
               }
             }
           },
-          "501": {
-            "description": "Not Implemented",
+          "502": {
+            "description": "Bad Gateway",
             "content": {
               "application/json": {
                 "schema": {
@@ -158,12 +159,85 @@
         }
       }
     },
+    "/api/v1/proteins/ingest": {
+      "post": {
+        "tags": [
+          "proteins"
+        ],
+        "summary": "Retrieve and persist one protein by external accession",
+        "description": "Retrieve one accession from its source and persist it atomically.\n\nDelegates entirely to the P2 Phase 2A :class:`ProteinIngestionService`\n(retrieval \u2192 normalization \u2192 persistence \u2192 source snapshot). The route\nneither commits nor rolls back and never re-implements persistence.",
+        "operationId": "ingest_protein_api_v1_proteins_ingest_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProteinIngestionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProteinIngestionResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/proteins/{protein_id}": {
       "get": {
         "tags": [
           "proteins"
         ],
         "summary": "Get protein by internal ID",
+        "description": "Fetch a persisted protein by internal UUID (no external retrieval).",
         "operationId": "get_protein_api_v1_proteins__protein_id__get",
         "parameters": [
           {
@@ -183,6 +257,134 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProteinRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dossiers": {
+      "get": {
+        "tags": [
+          "dossiers"
+        ],
+        "summary": "List research dossiers",
+        "description": "List persisted dossiers (deterministic order; no evidence loading).\n\nAn optional ``protein_id`` scopes the listing to one persisted protein.",
+        "operationId": "list_dossiers_api_v1_dossiers_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "protein_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional internal protein UUID filter.",
+              "title": "Protein Id"
+            },
+            "description": "Optional internal protein UUID filter."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_DossierRead_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/dossiers/{dossier_id}": {
+      "get": {
+        "tags": [
+          "dossiers"
+        ],
+        "summary": "Get dossier by internal ID with its evidence references",
+        "description": "Fetch a dossier and its linked evidence references (two scoped queries).",
+        "operationId": "get_dossier_api_v1_dossiers__dossier_id__get",
+        "parameters": [
+          {
+            "name": "dossier_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Dossier Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DossierDetailRead"
                 }
               }
             }
@@ -262,6 +464,81 @@
         }
       }
     },
+    "/api/v1/structures": {
+      "get": {
+        "tags": [
+          "structures"
+        ],
+        "summary": "List persisted structures",
+        "description": "List persisted structures (deterministic order; optional protein scope).",
+        "operationId": "list_structures_api_v1_structures_get",
+        "parameters": [
+          {
+            "name": "protein_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional internal protein UUID filter.",
+              "title": "Protein Id"
+            },
+            "description": "Optional internal protein UUID filter."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_StructureRead_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/structures/{structure_id}": {
       "get": {
         "tags": [
@@ -310,6 +587,160 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/structures/{structure_id}/coordinates": {
+      "get": {
+        "tags": [
+          "structures"
+        ],
+        "summary": "Retrieve backend-mediated coordinates for a persisted structure",
+        "description": "Resolve the persisted structure's PDB id and retrieve coordinates via RCSB.\n\nThe external identifier is taken from the persisted record; the request never\ncarries an arbitrary URL.",
+        "operationId": "get_structure_coordinates_api_v1_structures__structure_id__coordinates_get",
+        "parameters": [
+          {
+            "name": "structure_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Structure Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StructureCoordinatesRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        }
+      }
+    },
+    "/api/v1/evidence": {
+      "get": {
+        "tags": [
+          "evidence"
+        ],
+        "summary": "List claim-level evidence for a supported persisted entity",
+        "description": "Return only evidence genuinely associated with the requested entity.\n\nThe ``(entity_type, entity_id)`` discriminator is the existing evidence\nrelationship; unsupported entity types are rejected rather than inferred.",
+        "operationId": "list_evidence_api_v1_evidence_get",
+        "parameters": [
+          {
+            "name": "entity_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Entity discriminator, e.g. 'protein'.",
+              "title": "Entity Type"
+            },
+            "description": "Entity discriminator, e.g. 'protein'."
+          },
+          {
+            "name": "entity_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Internal UUID of the associated persisted entity.",
+              "title": "Entity Id"
+            },
+            "description": "Internal UUID of the associated persisted entity."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_EvidenceRead_"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -365,10 +796,1644 @@
           }
         }
       }
+    },
+    "/api/v1/dashboard/summary": {
+      "get": {
+        "tags": [
+          "dashboard"
+        ],
+        "summary": "Summary of persisted records and recent activity",
+        "description": "Return persisted counts plus recent proteins and dossiers.\n\nCounts are real aggregates over persisted rows. Recent lists use actual DB\ntimestamps and are bounded by a documented window; an empty database returns\nzero counts and empty collections.",
+        "operationId": "get_dashboard_summary_api_v1_dashboard_summary_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardSummaryRead"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/overview": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Distribution analytics over persisted records",
+        "description": "Return grouped distributions over persisted records.\n\nOnly distributions reliably computable from stored columns are returned.\nTime-series are intentionally not exposed (no portable cross-database date\nbucketing), and missing values are preserved as explicit categories.",
+        "operationId": "get_analytics_overview_api_v1_analytics_overview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsOverviewRead"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comparisons/sequence": {
+      "post": {
+        "tags": [
+          "comparisons"
+        ],
+        "summary": "Run and persist a deterministic sequence comparison",
+        "description": "Compare two persisted proteins or explicitly supplied sequences.\n\nAlignment is delegated to the P3 ``SequenceComparer``; the result is stored\nwith input checksums, configuration and algorithm metadata.",
+        "operationId": "compare_sequences_api_v1_comparisons_sequence_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SequenceComparisonCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SequenceComparisonRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comparisons": {
+      "get": {
+        "tags": [
+          "comparisons"
+        ],
+        "summary": "List persisted sequence comparisons",
+        "description": "List stored comparisons newest-first (optionally scoped to one protein).",
+        "operationId": "list_comparisons_api_v1_comparisons_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "protein_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional internal protein UUID filter.",
+              "title": "Protein Id"
+            },
+            "description": "Optional internal protein UUID filter."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_SequenceComparisonRead_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comparisons/{comparison_id}": {
+      "get": {
+        "tags": [
+          "comparisons"
+        ],
+        "summary": "Get a persisted sequence comparison by internal ID",
+        "operationId": "get_comparison_api_v1_comparisons__comparison_id__get",
+        "parameters": [
+          {
+            "name": "comparison_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Comparison Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SequenceComparisonRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reviews": {
+      "get": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "List findings awaiting or recorded with a review decision",
+        "operationId": "list_reviews_api_v1_reviews_get",
+        "parameters": [
+          {
+            "name": "review_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/ReviewStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by current review status (defaults to pending).",
+              "default": "pending",
+              "title": "Review Status"
+            },
+            "description": "Filter by current review status (defaults to pending)."
+          },
+          {
+            "name": "dossier_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional dossier UUID filter.",
+              "title": "Dossier Id"
+            },
+            "description": "Optional dossier UUID filter."
+          },
+          {
+            "name": "protein_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional protein UUID filter.",
+              "title": "Protein Id"
+            },
+            "description": "Optional protein UUID filter."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_ReviewItemRead_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reviews/{finding_id}": {
+      "get": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "Get a review item with its original finding, evidence and history",
+        "operationId": "get_review_api_v1_reviews__finding_id__get",
+        "parameters": [
+          {
+            "name": "finding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Finding Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDetailRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/reviews/{finding_id}/decision": {
+      "post": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "Record a researcher decision (append-only)",
+        "operationId": "submit_decision_api_v1_reviews__finding_id__decision_post",
+        "parameters": [
+          {
+            "name": "finding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Finding Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewDetailRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/reviews/{finding_id}/annotations": {
+      "post": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "Append a reviewer annotation without changing the decision state",
+        "operationId": "submit_annotation_api_v1_reviews__finding_id__annotations_post",
+        "parameters": [
+          {
+            "name": "finding_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Finding Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewAnnotationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewHistoryEntryRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/synthesis": {
+      "post": {
+        "tags": [
+          "synthesis"
+        ],
+        "summary": "Generate a persisted, evidence-grounded synthesis",
+        "description": "Retrieve persisted evidence, synthesize, validate citations, persist, and\ncreate pending AI findings for human review. Provider failures are reported\nhonestly; no mock output is fabricated.",
+        "operationId": "create_synthesis_api_v1_synthesis_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SynthesisRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SynthesisRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "synthesis"
+        ],
+        "summary": "List persisted syntheses for a protein or dossier",
+        "operationId": "list_synthesis_api_v1_synthesis_get",
+        "parameters": [
+          {
+            "name": "protein_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional protein UUID filter.",
+              "title": "Protein Id"
+            },
+            "description": "Optional protein UUID filter."
+          },
+          {
+            "name": "dossier_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional dossier UUID filter.",
+              "title": "Dossier Id"
+            },
+            "description": "Optional dossier UUID filter."
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_SynthesisRead_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/synthesis/{synthesis_id}": {
+      "get": {
+        "tags": [
+          "synthesis"
+        ],
+        "summary": "Get a persisted synthesis by internal ID",
+        "operationId": "get_synthesis_api_v1_synthesis__synthesis_id__get",
+        "parameters": [
+          {
+            "name": "synthesis_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Synthesis Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SynthesisRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/copilot/query": {
+      "post": {
+        "tags": [
+          "copilot"
+        ],
+        "summary": "Ask the research copilot a question scoped to a protein or dossier",
+        "operationId": "copilot_query_api_v1_copilot_query_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SynthesisRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SynthesisRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Bad Gateway",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Gateway Timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/batches": {
+      "post": {
+        "tags": [
+          "batches"
+        ],
+        "summary": "Submit a batch of items for an existing deterministic workflow",
+        "operationId": "create_batch_api_v1_batches_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchJobRead"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "batches"
+        ],
+        "summary": "List batch jobs newest-first",
+        "operationId": "list_batches_api_v1_batches_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/BatchJobStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional job status filter.",
+              "title": "Status"
+            },
+            "description": "Optional job status filter."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_BatchJobRead_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/batches/{batch_id}": {
+      "get": {
+        "tags": [
+          "batches"
+        ],
+        "summary": "Get a batch job with its item-level outcomes",
+        "operationId": "get_batch_api_v1_batches__batch_id__get",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchJobDetailRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/batches/{batch_id}/retry": {
+      "post": {
+        "tags": [
+          "batches"
+        ],
+        "summary": "Requeue retryable failed items (never overwrites successes)",
+        "operationId": "retry_batch_api_v1_batches__batch_id__retry_post",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchJobRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/batches/{batch_id}/cancel": {
+      "post": {
+        "tags": [
+          "batches"
+        ],
+        "summary": "Request cancellation of a queued or running batch job",
+        "operationId": "cancel_batch_api_v1_batches__batch_id__cancel_post",
+        "parameters": [
+          {
+            "name": "batch_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Batch Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchJobRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AlignmentConfigInput": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "global",
+            "title": "Mode",
+            "default": "global"
+          },
+          "match_score": {
+            "type": "number",
+            "title": "Match Score",
+            "default": 2.0
+          },
+          "mismatch_score": {
+            "type": "number",
+            "title": "Mismatch Score",
+            "default": -1.0
+          },
+          "open_gap_score": {
+            "type": "number",
+            "title": "Open Gap Score",
+            "default": -10.0
+          },
+          "extend_gap_score": {
+            "type": "number",
+            "title": "Extend Gap Score",
+            "default": -0.5
+          }
+        },
+        "type": "object",
+        "title": "AlignmentConfigInput",
+        "description": "Optional, bounded alignment configuration overrides.\n\nOnly the four documented scores are exposed. The scientific definitions of\nidentity, coverage, aligned length and residue positions are never changed\nby a caller."
+      },
+      "AnalyticsOverviewRead": {
+        "properties": {
+          "proteins": {
+            "$ref": "#/components/schemas/ProteinAnalytics"
+          },
+          "dossiers": {
+            "$ref": "#/components/schemas/DossierAnalytics"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/EvidenceAnalytics"
+          },
+          "structures": {
+            "$ref": "#/components/schemas/StructureAnalytics"
+          }
+        },
+        "type": "object",
+        "required": [
+          "proteins",
+          "dossiers",
+          "evidence",
+          "structures"
+        ],
+        "title": "AnalyticsOverviewRead"
+      },
+      "BatchCreateRequest": {
+        "properties": {
+          "job_type": {
+            "type": "string",
+            "const": "protein_ingestion",
+            "title": "Job Type",
+            "default": "protein_ingestion"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchItemInput"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Idempotency Key"
+          },
+          "submitted_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "BatchCreateRequest",
+        "description": "Submit a batch of items for an existing deterministic workflow."
+      },
+      "BatchItemInput": {
+        "properties": {
+          "accession": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Accession"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accession"
+        ],
+        "title": "BatchItemInput",
+        "description": "A single batch input item (one external accession to ingest)."
+      },
+      "BatchItemRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sequence_index": {
+            "type": "integer",
+            "title": "Sequence Index"
+          },
+          "item_key": {
+            "type": "string",
+            "title": "Item Key"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BatchItemStatus"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts"
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable"
+          },
+          "input_payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Payload"
+          },
+          "result_payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result Payload"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sequence_index",
+          "item_key",
+          "status",
+          "attempts",
+          "retryable",
+          "created_at"
+        ],
+        "title": "BatchItemRead"
+      },
+      "BatchItemStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "running",
+          "completed",
+          "failed",
+          "skipped",
+          "cancelled"
+        ],
+        "title": "BatchItemStatus",
+        "description": "Per-item lifecycle state within a batch job."
+      },
+      "BatchJobDetailRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "job_type": {
+            "type": "string",
+            "title": "Job Type"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BatchJobStatus"
+          },
+          "total_items": {
+            "type": "integer",
+            "title": "Total Items"
+          },
+          "completed_items": {
+            "type": "integer",
+            "title": "Completed Items"
+          },
+          "failed_items": {
+            "type": "integer",
+            "title": "Failed Items"
+          },
+          "skipped_items": {
+            "type": "integer",
+            "title": "Skipped Items"
+          },
+          "progress": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Progress"
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested",
+            "default": false
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchItemRead"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "job_type",
+          "status",
+          "total_items",
+          "completed_items",
+          "failed_items",
+          "skipped_items",
+          "progress",
+          "created_at"
+        ],
+        "title": "BatchJobDetailRead"
+      },
+      "BatchJobRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "job_type": {
+            "type": "string",
+            "title": "Job Type"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BatchJobStatus"
+          },
+          "total_items": {
+            "type": "integer",
+            "title": "Total Items"
+          },
+          "completed_items": {
+            "type": "integer",
+            "title": "Completed Items"
+          },
+          "failed_items": {
+            "type": "integer",
+            "title": "Failed Items"
+          },
+          "skipped_items": {
+            "type": "integer",
+            "title": "Skipped Items"
+          },
+          "progress": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Progress"
+          },
+          "cancel_requested": {
+            "type": "boolean",
+            "title": "Cancel Requested",
+            "default": false
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "job_type",
+          "status",
+          "total_items",
+          "completed_items",
+          "failed_items",
+          "skipped_items",
+          "progress",
+          "created_at"
+        ],
+        "title": "BatchJobRead",
+        "description": "Job-level progress derived entirely from persisted item state."
+      },
+      "BatchJobStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "completed",
+          "completed_with_errors",
+          "failed",
+          "cancelled"
+        ],
+        "title": "BatchJobStatus",
+        "description": "Overall lifecycle state of a batch job.\n\n``completed_with_errors`` records partial success (some items failed) rather\nthan pretending the whole job succeeded."
+      },
+      "ComparisonInputRead": {
+        "properties": {
+          "protein_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protein Id"
+          },
+          "accession": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accession"
+          },
+          "sequence_checksum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequence Checksum"
+          },
+          "sequence_length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequence Length"
+          },
+          "coordinate_system": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoordinateSystem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "ComparisonInputRead",
+        "description": "Resolved metadata for one comparison input."
+      },
       "ConstructRead": {
         "properties": {
           "id": {
@@ -468,6 +2533,51 @@
             ],
             "title": "Source Publication Id"
           },
+          "coordinate_system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coordinate System"
+          },
+          "reference_sequence_checksum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Sequence Checksum"
+          },
+          "mapping_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapping Status"
+          },
+          "provenance": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provenance"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -482,6 +2592,247 @@
           "created_at"
         ],
         "title": "ConstructRead"
+      },
+      "CoordinateSystem": {
+        "type": "string",
+        "enum": [
+          "uniprot_canonical",
+          "construct_relative",
+          "pdb_author",
+          "pdb_label"
+        ],
+        "title": "CoordinateSystem",
+        "description": "Explicit numbering frame for a residue position.\n\nA residue position is never accepted by a schema without its coordinate\nsystem. ``uniprot_canonical`` is sequence-based; ``construct_relative`` is\n1-based within a construct; ``pdb_author`` and ``pdb_label`` are the two\ndistinct numbering schemes reported by the PDB."
+      },
+      "DashboardCounts": {
+        "properties": {
+          "proteins": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Proteins"
+          },
+          "dossiers": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Dossiers"
+          },
+          "evidence": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Evidence"
+          },
+          "structures": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Structures"
+          }
+        },
+        "type": "object",
+        "required": [
+          "proteins",
+          "dossiers",
+          "evidence",
+          "structures"
+        ],
+        "title": "DashboardCounts",
+        "description": "Persisted record counts. Every value is a real aggregate over the DB."
+      },
+      "DashboardSummaryRead": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/DashboardCounts"
+          },
+          "recent_window_days": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Recent Window Days"
+          },
+          "recent_proteins": {
+            "items": {
+              "$ref": "#/components/schemas/ProteinRead"
+            },
+            "type": "array",
+            "title": "Recent Proteins"
+          },
+          "recent_dossiers": {
+            "items": {
+              "$ref": "#/components/schemas/DossierRead"
+            },
+            "type": "array",
+            "title": "Recent Dossiers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "counts",
+          "recent_window_days"
+        ],
+        "title": "DashboardSummaryRead",
+        "description": "Operational dashboard summary derived from persisted records.\n\n``recent_proteins`` / ``recent_dossiers`` are bounded by\n``recent_window_days`` (actual DB timestamps) and ordered newest-first with\na stable tie-break on the primary key. Empty databases return zero counts\nand empty collections."
+      },
+      "DossierAnalytics": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total"
+          },
+          "by_status": {
+            "items": {
+              "$ref": "#/components/schemas/DossierStatusCount"
+            },
+            "type": "array",
+            "title": "By Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "title": "DossierAnalytics"
+      },
+      "DossierDetailRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "protein_id": {
+            "type": "string",
+            "title": "Protein Id"
+          },
+          "research_question": {
+            "type": "string",
+            "title": "Research Question"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DossierStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/DossierEvidenceRead"
+            },
+            "type": "array",
+            "title": "Evidence"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "protein_id",
+          "research_question",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DossierDetailRead",
+        "description": "A dossier plus its stable evidence links (references, not fabricated claims)."
+      },
+      "DossierEvidenceRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "dossier_id": {
+            "type": "string",
+            "title": "Dossier Id"
+          },
+          "evidence_id": {
+            "type": "string",
+            "title": "Evidence Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "dossier_id",
+          "evidence_id",
+          "created_at"
+        ],
+        "title": "DossierEvidenceRead"
+      },
+      "DossierRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "protein_id": {
+            "type": "string",
+            "title": "Protein Id"
+          },
+          "research_question": {
+            "type": "string",
+            "title": "Research Question"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DossierStatus"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "protein_id",
+          "research_question",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "DossierRead"
+      },
+      "DossierStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed"
+        ],
+        "title": "DossierStatus",
+        "description": "Provisional lifecycle state of a research dossier.\n\nThis vocabulary is intentionally minimal. It is not a scientific value and\ndoes not encode scientific certainty; expand only with team review."
+      },
+      "DossierStatusCount": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "count"
+        ],
+        "title": "DossierStatusCount"
       },
       "ErrorDetail": {
         "properties": {
@@ -528,6 +2879,46 @@
           "error"
         ],
         "title": "ErrorResponse"
+      },
+      "EvidenceAnalytics": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total"
+          },
+          "by_verification_status": {
+            "items": {
+              "$ref": "#/components/schemas/VerificationStatusCount"
+            },
+            "type": "array",
+            "title": "By Verification Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "title": "EvidenceAnalytics"
+      },
+      "EvidenceCitation": {
+        "properties": {
+          "evidence_id": {
+            "type": "string",
+            "title": "Evidence Id"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          }
+        },
+        "type": "object",
+        "required": [
+          "evidence_id",
+          "quote"
+        ],
+        "title": "EvidenceCitation",
+        "description": "A verbatim quote drawn from a supplied evidence item.\n\n``quote`` must appear in the cited item's excerpt; ``evidence_id`` must\nreference an item that was actually supplied in the request context."
       },
       "EvidenceRead": {
         "properties": {
@@ -647,6 +3038,136 @@
         ],
         "title": "HealthResponse"
       },
+      "IngestionStatus": {
+        "type": "string",
+        "enum": [
+          "created",
+          "updated",
+          "unchanged"
+        ],
+        "title": "IngestionStatus",
+        "description": "Whether an accession-specific ingestion created, updated, or matched a record."
+      },
+      "OrganismCount": {
+        "properties": {
+          "organism": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organism"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "organism",
+          "count"
+        ],
+        "title": "OrganismCount",
+        "description": "Protein count per organism. ``organism`` is ``null`` when not recorded."
+      },
+      "PaginatedResponse_BatchJobRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchJobRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "PaginatedResponse[BatchJobRead]"
+      },
+      "PaginatedResponse_DossierRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DossierRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "PaginatedResponse[DossierRead]"
+      },
+      "PaginatedResponse_EvidenceRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "PaginatedResponse[EvidenceRead]"
+      },
       "PaginatedResponse_ProteinRead_": {
         "properties": {
           "items": {
@@ -677,6 +3198,405 @@
           "offset"
         ],
         "title": "PaginatedResponse[ProteinRead]"
+      },
+      "PaginatedResponse_ReviewItemRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewItemRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "PaginatedResponse[ReviewItemRead]"
+      },
+      "PaginatedResponse_SequenceComparisonRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SequenceComparisonRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "PaginatedResponse[SequenceComparisonRead]"
+      },
+      "PaginatedResponse_StructureRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StructureRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "PaginatedResponse[StructureRead]"
+      },
+      "PaginatedResponse_SynthesisRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SynthesisRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "PaginatedResponse[SynthesisRead]"
+      },
+      "ProcessingRunRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "dossier_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dossier Id"
+          },
+          "run_type": {
+            "type": "string",
+            "title": "Run Type"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "retryable": {
+            "type": "boolean",
+            "title": "Retryable"
+          },
+          "retry_count": {
+            "type": "integer",
+            "title": "Retry Count"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "input_payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Payload"
+          },
+          "output_payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Payload"
+          },
+          "model_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Name"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "algorithm_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Algorithm Version"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          },
+          "prompt_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Tokens"
+          },
+          "total_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Tokens"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "run_type",
+          "status",
+          "retryable",
+          "retry_count",
+          "created_at"
+        ],
+        "title": "ProcessingRunRead"
+      },
+      "ProteinAnalytics": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total"
+          },
+          "by_organism": {
+            "items": {
+              "$ref": "#/components/schemas/OrganismCount"
+            },
+            "type": "array",
+            "title": "By Organism"
+          },
+          "by_source": {
+            "items": {
+              "$ref": "#/components/schemas/SourceCount"
+            },
+            "type": "array",
+            "title": "By Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "title": "ProteinAnalytics"
+      },
+      "ProteinIngestionRequest": {
+        "properties": {
+          "accession": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Accession",
+            "description": "External accession to retrieve and persist (e.g., a UniProt accession)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "accession"
+        ],
+        "title": "ProteinIngestionRequest",
+        "description": "Input to retrieve and persist one protein by its external accession."
+      },
+      "ProteinIngestionResponse": {
+        "properties": {
+          "protein_id": {
+            "type": "string",
+            "title": "Protein Id"
+          },
+          "accession": {
+            "type": "string",
+            "title": "Accession"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IngestionStatus"
+          },
+          "snapshot_created": {
+            "type": "boolean",
+            "title": "Snapshot Created"
+          },
+          "retrieved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Retrieved At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "protein_id",
+          "accession",
+          "status",
+          "snapshot_created",
+          "retrieved_at"
+        ],
+        "title": "ProteinIngestionResponse",
+        "description": "Outcome of an accession-specific ingestion (stable internal identifier)."
       },
       "ProteinRead": {
         "properties": {
@@ -743,6 +3663,29 @@
             "type": "string",
             "title": "Id"
           },
+          "sequence_checksum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequence Checksum"
+          },
+          "retrieved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrieved At"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -763,6 +3706,63 @@
           "updated_at"
         ],
         "title": "ProteinRead"
+      },
+      "ProteinSearchCandidate": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "accession": {
+            "type": "string",
+            "title": "Accession"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "organism": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organism"
+          },
+          "sequence_length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequence Length"
+          },
+          "sequence_checksum": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sequence Checksum"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "accession",
+          "name"
+        ],
+        "title": "ProteinSearchCandidate",
+        "description": "A non-persisted external search candidate.\n\nExternal matches have no internal database identity, so they are returned\nseparately from persisted ``ProteinRead`` items. The external accession is\nnever overloaded onto an internal primary key."
       },
       "ProteinSearchRequest": {
         "properties": {
@@ -803,6 +3803,44 @@
         ],
         "title": "ProteinSearchRequest"
       },
+      "ProteinSearchResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProteinRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "external_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/ProteinSearchCandidate"
+            },
+            "type": "array",
+            "title": "External Candidates"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "ProteinSearchResponse",
+        "description": "Paginated persisted matches plus non-persisted external candidates.\n\n``items``/``total``/``limit``/``offset`` keep the established pagination\ncontract; ``external_candidates`` is an additive, backward-compatible field."
+      },
       "ReadinessResponse": {
         "properties": {
           "status": {
@@ -825,6 +3863,866 @@
           "ai_provider"
         ],
         "title": "ReadinessResponse"
+      },
+      "ResolvedCitationRead": {
+        "properties": {
+          "evidence_id": {
+            "type": "string",
+            "title": "Evidence Id"
+          },
+          "quote": {
+            "type": "string",
+            "title": "Quote"
+          },
+          "evidence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "evidence_id",
+          "quote"
+        ],
+        "title": "ResolvedCitationRead",
+        "description": "One AI citation resolved against the persisted evidence set."
+      },
+      "ReviewAnnotationRequest": {
+        "properties": {
+          "notes": {
+            "type": "string",
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Notes"
+          },
+          "reviewer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "notes"
+        ],
+        "title": "ReviewAnnotationRequest",
+        "description": "A qualifier added by a reviewer without changing the decision state."
+      },
+      "ReviewDecisionRequest": {
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          },
+          "reviewer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 10000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "revised_statement": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revised Statement"
+          },
+          "expected_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "title": "ReviewDecisionRequest",
+        "description": "A researcher's decision about one finding.\n\n``pending`` is not a valid decision target; ``revised`` requires a corrected\nstatement. ``expected_version`` enables optimistic concurrency control."
+      },
+      "ReviewDetailRead": {
+        "properties": {
+          "finding_id": {
+            "type": "string",
+            "title": "Finding Id"
+          },
+          "dossier_id": {
+            "type": "string",
+            "title": "Dossier Id"
+          },
+          "protein_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protein Id"
+          },
+          "statement": {
+            "type": "string",
+            "title": "Statement"
+          },
+          "revised_statement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revised Statement"
+          },
+          "finding_type": {
+            "type": "string",
+            "title": "Finding Type"
+          },
+          "support_status": {
+            "$ref": "#/components/schemas/SupportStatus"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceCitation"
+            },
+            "type": "array",
+            "title": "Citations"
+          },
+          "resolved_citations": {
+            "items": {
+              "$ref": "#/components/schemas/ResolvedCitationRead"
+            },
+            "type": "array",
+            "title": "Resolved Citations"
+          },
+          "missing_evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Evidence Ids"
+          },
+          "uncertainties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Uncertainties"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProcessingRunRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewHistoryEntryRead"
+            },
+            "type": "array",
+            "title": "History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "finding_id",
+          "dossier_id",
+          "statement",
+          "finding_type",
+          "support_status",
+          "review_status",
+          "version",
+          "created_at"
+        ],
+        "title": "ReviewDetailRead"
+      },
+      "ReviewHistoryEntryRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "record_type": {
+            "$ref": "#/components/schemas/ReviewRecordType"
+          },
+          "reviewer": {
+            "type": "string",
+            "title": "Reviewer"
+          },
+          "previous_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          },
+          "review_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Notes"
+          },
+          "reviewed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Reviewed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "record_type",
+          "reviewer",
+          "review_status",
+          "reviewed_at"
+        ],
+        "title": "ReviewHistoryEntryRead"
+      },
+      "ReviewItemRead": {
+        "properties": {
+          "finding_id": {
+            "type": "string",
+            "title": "Finding Id"
+          },
+          "dossier_id": {
+            "type": "string",
+            "title": "Dossier Id"
+          },
+          "protein_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protein Id"
+          },
+          "statement": {
+            "type": "string",
+            "title": "Statement"
+          },
+          "revised_statement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revised Statement"
+          },
+          "finding_type": {
+            "type": "string",
+            "title": "Finding Type"
+          },
+          "support_status": {
+            "$ref": "#/components/schemas/SupportStatus"
+          },
+          "review_status": {
+            "$ref": "#/components/schemas/ReviewStatus"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceCitation"
+            },
+            "type": "array",
+            "title": "Citations"
+          },
+          "resolved_citations": {
+            "items": {
+              "$ref": "#/components/schemas/ResolvedCitationRead"
+            },
+            "type": "array",
+            "title": "Resolved Citations"
+          },
+          "missing_evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Evidence Ids"
+          },
+          "uncertainties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Uncertainties"
+          },
+          "run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProcessingRunRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "finding_id",
+          "dossier_id",
+          "statement",
+          "finding_type",
+          "support_status",
+          "review_status",
+          "version",
+          "created_at"
+        ],
+        "title": "ReviewItemRead",
+        "description": "A reviewable system/AI finding with its original, unmodified provenance."
+      },
+      "ReviewRecordType": {
+        "type": "string",
+        "enum": [
+          "decision",
+          "annotation"
+        ],
+        "title": "ReviewRecordType",
+        "description": "Kind of append-only entry in a finding's review audit trail.\n\nA ``decision`` changes the finding's review status; an ``annotation`` adds a\nqualifier without changing the decision state. Both are retained forever."
+      },
+      "ReviewStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "approved",
+          "rejected",
+          "revised"
+        ],
+        "title": "ReviewStatus",
+        "description": "Human review decision about a finding.\n\n``pending`` is the mandatory starting state for generated findings."
+      },
+      "RunStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "completed",
+          "failed"
+        ],
+        "title": "RunStatus",
+        "description": "Lifecycle state of a processing run."
+      },
+      "SequenceComparisonCreate": {
+        "properties": {
+          "query_protein_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Protein Id",
+            "description": "Internal UUID of a persisted reference protein."
+          },
+          "target_protein_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Protein Id",
+            "description": "Internal UUID of a persisted comparison protein."
+          },
+          "query_sequence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Sequence",
+            "description": "Raw reference sequence (validated, never resolved)."
+          },
+          "target_sequence": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Sequence",
+            "description": "Raw comparison sequence (validated, never resolved)."
+          },
+          "query_coordinate_system": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoordinateSystem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target_coordinate_system": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoordinateSystem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alignment_config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AlignmentConfigInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "SequenceComparisonCreate",
+        "description": "Request to compare two persisted proteins or two explicitly supplied sequences."
+      },
+      "SequenceComparisonRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "query": {
+            "$ref": "#/components/schemas/ComparisonInputRead"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ComparisonInputRead"
+          },
+          "query_length": {
+            "type": "integer",
+            "title": "Query Length"
+          },
+          "target_length": {
+            "type": "integer",
+            "title": "Target Length"
+          },
+          "aligned_length": {
+            "type": "integer",
+            "title": "Aligned Length"
+          },
+          "identity": {
+            "type": "number",
+            "title": "Identity"
+          },
+          "coverage": {
+            "type": "number",
+            "title": "Coverage"
+          },
+          "differences": {
+            "items": {
+              "$ref": "#/components/schemas/SequenceDifference"
+            },
+            "type": "array",
+            "title": "Differences"
+          },
+          "alignment_blocks": {
+            "items": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Alignment Blocks"
+          },
+          "aligned_query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aligned Query"
+          },
+          "aligned_target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Aligned Target"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "algorithm": {
+            "type": "string",
+            "title": "Algorithm"
+          },
+          "algorithm_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Algorithm Version"
+          },
+          "alignment_config": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Alignment Config"
+          },
+          "provenance": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Provenance"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "query",
+          "target",
+          "query_length",
+          "target_length",
+          "aligned_length",
+          "identity",
+          "coverage",
+          "method",
+          "algorithm",
+          "created_at"
+        ],
+        "title": "SequenceComparisonRead",
+        "description": "A persisted, reproducible deterministic sequence comparison."
+      },
+      "SequenceDifference": {
+        "properties": {
+          "type": {
+            "$ref": "#/components/schemas/SequenceDifferenceType"
+          },
+          "query_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Start"
+          },
+          "query_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query End"
+          },
+          "target_start": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Start"
+          },
+          "target_end": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target End"
+          },
+          "query_residues": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Query Residues"
+          },
+          "target_residues": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Residues"
+          },
+          "query_coordinate_system": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoordinateSystem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "target_coordinate_system": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CoordinateSystem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "SequenceDifference",
+        "description": "A single difference between query and target.\n\nAll positions are 1-based. A position is never accepted without its\ncoordinate system: any populated query position requires\n``query_coordinate_system`` and any populated target position requires\n``target_coordinate_system``. Positions are nullable where not applicable\n(e.g. an insertion has no query residues)."
+      },
+      "SequenceDifferenceType": {
+        "type": "string",
+        "enum": [
+          "substitution",
+          "insertion",
+          "deletion"
+        ],
+        "title": "SequenceDifferenceType",
+        "description": "The kind of difference between query and target at one locus."
+      },
+      "SourceCount": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "count"
+        ],
+        "title": "SourceCount",
+        "description": "Record count per source (e.g. ``uniprot``, ``rcsb``)."
+      },
+      "StructureAnalytics": {
+        "properties": {
+          "total": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total"
+          },
+          "by_type": {
+            "items": {
+              "$ref": "#/components/schemas/StructureTypeCount"
+            },
+            "type": "array",
+            "title": "By Type"
+          },
+          "by_source": {
+            "items": {
+              "$ref": "#/components/schemas/SourceCount"
+            },
+            "type": "array",
+            "title": "By Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "total"
+        ],
+        "title": "StructureAnalytics"
+      },
+      "StructureCoordinatesRead": {
+        "properties": {
+          "structure_id": {
+            "type": "string",
+            "title": "Structure Id"
+          },
+          "protein_id": {
+            "type": "string",
+            "title": "Protein Id"
+          },
+          "pdb_id": {
+            "type": "string",
+            "title": "Pdb Id"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format",
+            "description": "Coordinate serialization format.",
+            "default": "pdb"
+          },
+          "coordinates": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Coordinates",
+            "description": "Raw coordinate file text."
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "retrieved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Retrieved At"
+          },
+          "provenance": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provenance"
+          }
+        },
+        "type": "object",
+        "required": [
+          "structure_id",
+          "protein_id",
+          "pdb_id",
+          "coordinates",
+          "source",
+          "retrieved_at"
+        ],
+        "title": "StructureCoordinatesRead",
+        "description": "Coordinates retrieved through the backend for one persisted structure.\n\nThe internal ``structure_id``/``protein_id`` identify ProtSynth resources;\n``pdb_id`` is the external RCSB identifier and is kept separate from them."
       },
       "StructureRead": {
         "properties": {
@@ -921,6 +4819,18 @@
               }
             ],
             "title": "Structure Url"
+          },
+          "provenance": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provenance"
           }
         },
         "type": "object",
@@ -939,6 +4849,329 @@
         ],
         "title": "StructureType",
         "description": "Explicit distinction between experimental and predicted 3D structures."
+      },
+      "StructureTypeCount": {
+        "properties": {
+          "structure_type": {
+            "type": "string",
+            "title": "Structure Type"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "structure_type",
+          "count"
+        ],
+        "title": "StructureTypeCount"
+      },
+      "SupportStatus": {
+        "type": "string",
+        "enum": [
+          "unassessed",
+          "supported",
+          "contradicted",
+          "insufficient"
+        ],
+        "title": "SupportStatus",
+        "description": "Whether the evidence supports a finding.\n\n``unassessed`` is the mandatory starting state for generated findings."
+      },
+      "SynthesisFindingRead": {
+        "properties": {
+          "finding_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finding Id"
+          },
+          "statement": {
+            "type": "string",
+            "title": "Statement"
+          },
+          "finding_type": {
+            "type": "string",
+            "title": "Finding Type"
+          },
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceCitation"
+            },
+            "type": "array",
+            "title": "Citations"
+          },
+          "uncertainties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Uncertainties"
+          },
+          "support_status": {
+            "$ref": "#/components/schemas/SupportStatus",
+            "default": "unassessed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "statement",
+          "finding_type"
+        ],
+        "title": "SynthesisFindingRead",
+        "description": "A structured AI finding with its validated evidence citations."
+      },
+      "SynthesisRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "dossier_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dossier Id"
+          },
+          "protein_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protein Id"
+          },
+          "research_question": {
+            "type": "string",
+            "title": "Research Question"
+          },
+          "status": {
+            "$ref": "#/components/schemas/RunStatus"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "synthesis_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synthesis Version"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/SynthesisFindingRead"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "cited_evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cited Evidence Ids"
+          },
+          "evidence_ids_used": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence Ids Used"
+          },
+          "uncertainties": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Uncertainties"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Limitations"
+          },
+          "missing_evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Evidence"
+          },
+          "suggested_follow_ups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Suggested Follow Ups"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "review_required": {
+            "type": "boolean",
+            "title": "Review Required",
+            "default": true
+          },
+          "superseded_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Superseded By"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "research_question",
+          "status",
+          "created_at"
+        ],
+        "title": "SynthesisRead",
+        "description": "A persisted, evidence-grounded synthesis result."
+      },
+      "SynthesisRequest": {
+        "properties": {
+          "research_question": {
+            "type": "string",
+            "maxLength": 10000,
+            "minLength": 1,
+            "title": "Research Question"
+          },
+          "protein_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protein Id",
+            "description": "Internal protein UUID."
+          },
+          "dossier_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dossier Id",
+            "description": "Internal dossier UUID."
+          },
+          "submitted_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "research_question"
+        ],
+        "title": "SynthesisRequest",
+        "description": "A research question scoped to one persisted protein or one dossier."
       },
       "ValidationError": {
         "properties": {
@@ -990,6 +5223,25 @@
         ],
         "title": "VerificationStatus",
         "description": "Explicit human/system verification state, separate from numeric confidence."
+      },
+      "VerificationStatusCount": {
+        "properties": {
+          "verification_status": {
+            "type": "string",
+            "title": "Verification Status"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verification_status",
+          "count"
+        ],
+        "title": "VerificationStatusCount"
       }
     }
   }

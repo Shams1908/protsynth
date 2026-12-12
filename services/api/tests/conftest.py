@@ -9,9 +9,26 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.models  # noqa: F401
-from app.api.deps import get_db_session
+from app.api.deps import get_db_session, get_protein_ingestion_pipeline
 from app.db.base import Base
 from app.main import create_app
+
+
+class OfflinePipeline:
+    """Deterministic pipeline double that performs no network I/O.
+
+    The default ``client`` fixture wires this in so the regular suite never
+    reaches a live scientific source. Tests needing specific behaviour build
+    their own app/client with a purpose-built pipeline.
+    """
+
+    async def ingest_accession(self, accession: str) -> None:
+        return None
+
+    async def ingest_search(
+        self, query: str, organism: str | None = None, limit: int = 20
+    ) -> list[object]:
+        return []
 
 
 @pytest.fixture()
@@ -39,5 +56,6 @@ def client(db_session: Session) -> Generator[TestClient, None, None]:
         yield db_session
 
     app.dependency_overrides[get_db_session] = override_get_db
+    app.dependency_overrides[get_protein_ingestion_pipeline] = lambda: OfflinePipeline()
     with TestClient(app) as test_client:
         yield test_client

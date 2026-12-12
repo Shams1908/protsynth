@@ -6,6 +6,7 @@ or API keys; raises a clear configuration error if invoked without credentials.
 
 from app.ai.providers.base import (
     AIProvider,
+    AIProviderConfigurationError,
     AIProviderError,
     StructuredResearchRequest,
     StructuredResearchResponse,
@@ -31,7 +32,7 @@ class AgnesProvider(AIProvider):
         self, request: StructuredResearchRequest
     ) -> StructuredResearchResponse:
         if not self.api_base_url or not self.api_key:
-            raise AIProviderError(
+            raise AIProviderConfigurationError(
                 "AgnesProvider requires AGNES_API_BASE_URL and AGNES_API_KEY "
                 "to be configured via environment variables. Set AI_PROVIDER=mock "
                 "for local development and testing."

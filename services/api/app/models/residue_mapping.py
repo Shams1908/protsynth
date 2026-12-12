@@ -32,6 +32,14 @@ class ResidueMapping(Base):
     source_residue: Mapped[int] = mapped_column(Integer, nullable=False)
     target_residue: Mapped[int] = mapped_column(Integer, nullable=False)
     mapping_method: Mapped[str] = mapped_column(String(64), nullable=False)
+    # Additive (Evidence Engine foundation): every residue position must be
+    # attributable to an explicit coordinate frame. Nullable only because the
+    # columns are added to an existing table.
+    source_coordinate_system: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    target_coordinate_system: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    chain_id: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    insertion_code: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    reference_sequence_checksum: Mapped[str | None] = mapped_column(String(128), nullable=True)
     confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
     verification_status: Mapped[str] = mapped_column(
         String(32), index=True, default="unverified", nullable=False

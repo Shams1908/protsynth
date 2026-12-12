@@ -1,102 +1,14 @@
-import { env } from "@/lib/env";
-import type {
-  ApiErrorResponse,
-  Construct,
-  Evidence,
-  HealthResponse,
-  PaginatedResponse,
-  Protein,
-  ProteinSearchRequest,
-  ReadinessResponse,
-  Structure,
-} from "@/types/api";
+/**
+ * Re-exports the centralized ProtSynth API client and error classes so existing
+ * imports from `@/services/api-client` remain 100% compatible without duplicating
+ * transport logic. The single source of truth is `@/lib/api/client`.
+ */
 
-export class ApiClientError extends Error {
-  readonly status: number;
-  readonly code: string;
-  readonly details: Record<string, unknown>;
-
-  constructor(status: number, code: string, message: string, details: Record<string, unknown> = {}) {
-    super(message);
-    this.name = "ApiClientError";
-    this.status = status;
-    this.code = code;
-    this.details = details;
-  }
-}
-
-export class ProtSynthApiClient {
-  private readonly baseUrl: string;
-
-  constructor(baseUrl: string = env.apiBaseUrl) {
-    this.baseUrl = baseUrl.replace(/\/+$/, "");
-  }
-
-  private async request<T>(path: string, init?: RequestInit): Promise<T> {
-    const response = await fetch(`${this.baseUrl}${path}`, {
-      ...init,
-      headers: {
-        "Content-Type": "application/json",
-        ...init?.headers,
-      },
-    });
-
-    if (!response.ok) {
-      let code = "HTTP_ERROR";
-      let message = `Request failed with status ${response.status}`;
-      let details: Record<string, unknown> = {};
-      try {
-        const body = (await response.json()) as Partial<ApiErrorResponse>;
-        if (body.error) {
-          code = body.error.code;
-          message = body.error.message;
-          details = body.error.details ?? {};
-        }
-      } catch {
-        // Non-JSON error body
-      }
-      throw new ApiClientError(response.status, code, message, details);
-    }
-
-    return (await response.json()) as T;
-  }
-
-  getHealth(): Promise<HealthResponse> {
-    return this.request<HealthResponse>("/health");
-  }
-
-  getReadiness(): Promise<ReadinessResponse> {
-    return this.request<ReadinessResponse>("/ready");
-  }
-
-  listProteins(limit = 20, offset = 0): Promise<PaginatedResponse<Protein>> {
-    return this.request<PaginatedResponse<Protein>>(
-      `/api/v1/proteins?limit=${limit}&offset=${offset}`
-    );
-  }
-
-  searchProteins(payload: ProteinSearchRequest): Promise<PaginatedResponse<Protein>> {
-    return this.request<PaginatedResponse<Protein>>("/api/v1/proteins/search", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
-  }
-
-  getProtein(proteinId: string): Promise<Protein> {
-    return this.request<Protein>(`/api/v1/proteins/${encodeURIComponent(proteinId)}`);
-  }
-
-  getConstruct(constructId: string): Promise<Construct> {
-    return this.request<Construct>(`/api/v1/constructs/${encodeURIComponent(constructId)}`);
-  }
-
-  getStructure(structureId: string): Promise<Structure> {
-    return this.request<Structure>(`/api/v1/structures/${encodeURIComponent(structureId)}`);
-  }
-
-  getEvidence(evidenceId: string): Promise<Evidence> {
-    return this.request<Evidence>(`/api/v1/evidence/${encodeURIComponent(evidenceId)}`);
-  }
-}
-
-export const apiClient = new ProtSynthApiClient();
+export {
+  apiClient,
+  ProtSynthApiClient,
+  type HttpRequestOptions,
+  type ReadinessProbeResult,
+} from "@/lib/api/client";
+export { ApiClientError, normalizeUnknownApiError } from "@/lib/api/errors";
+export { API_ENDPOINTS } from "@/lib/api/endpoints";

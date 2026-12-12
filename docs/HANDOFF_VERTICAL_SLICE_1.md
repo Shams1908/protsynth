@@ -12,7 +12,7 @@ The following baseline is verified and frozen. Do not rewrite or alter these arc
 
 ### Unfinished Scaffold Components (By Design)
 - `POST /api/v1/proteins/search` currently returns `501 NOT_IMPLEMENTED`.
-- `UniProtClient` (`services/api/app/integrations/uniprot/client.py`) is an isolated HTTP client stub; live UniProt parsing is not yet implemented.
+- `UniProtClient` (`services/api/app/integrations/uniprot/client.py`) was an isolated HTTP client stub at the time of this handoff, with live UniProt parsing not yet implemented; live UniProt retrieval/parsing was subsequently implemented in P3 Phase 1 (see `SCIENTIFIC_PHASE_1_HANDOFF.md`).
 - `ProteinNormalizerProtocol` (`services/api/app/pipelines/normalization/protein_normalizer.py`) defines the contract; concrete normalizer implementation is part of Vertical Slice 1.
 - Frontend `/proteins` and `/proteins/[proteinId]` are clean shell views awaiting API wiring.
 

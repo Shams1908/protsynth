@@ -7,10 +7,10 @@ export function ErrorState({ title = "Unable to load data", message }: ErrorStat
   return (
     <div
       role="alert"
-      className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+      className="rounded border border-rose-500/40 bg-rose-950/30 px-4 py-3 text-sm text-rose-200"
     >
-      <p className="font-semibold">{title}</p>
-      <p className="mt-1 text-xs text-red-700">{message}</p>
+      <p className="font-semibold text-rose-100">{title}</p>
+      <p className="mt-1 text-xs text-rose-300">{message}</p>
     </div>
   );
 }
