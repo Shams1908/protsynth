@@ -10,6 +10,7 @@ from app.ai.providers.base import AIProvider
 from app.ai.providers.mock_provider import MockAIProvider
 from app.core.config import Settings, get_settings
 from app.db.session import get_db
+from app.integrations.europe_pmc.client import EuropePmcClient
 from app.integrations.rcsb.client import RcsbPdbClient
 from app.integrations.uniprot.client import UniProtClient
 from app.modules.analytics.service import AnalyticsService
@@ -17,6 +18,7 @@ from app.modules.batch.executor import BatchExecutor, ThreadBatchExecutor
 from app.modules.batch.service import BatchService
 from app.modules.comparisons.service import SequenceComparisonService
 from app.modules.dashboard.service import DashboardService
+from app.modules.literature.service import LiteratureService
 from app.modules.proteins.service import ProteinIngestionService, ProteinSearchService
 from app.modules.review.service import ReviewService
 from app.modules.structures.service import StructureCoordinateService
@@ -27,6 +29,7 @@ from app.repositories.comparison_repository import SequenceComparisonRepository
 from app.repositories.dossier_repository import DossierRepository
 from app.repositories.evidence_repository import EvidenceRepository
 from app.repositories.protein_repository import ProteinRepository
+from app.repositories.publication_repository import PublicationRepository
 from app.repositories.structure_repository import StructureRepository
 
 
@@ -199,3 +202,25 @@ def get_batch_service(
 ) -> BatchService:
     """Compose the batch service with the configured executor."""
     return BatchService(session=db, executor=executor)
+
+
+# ---------------------------------------------------------------------------
+# LIT-1: Europe PMC literature discovery
+# ---------------------------------------------------------------------------
+def get_europe_pmc_client() -> EuropePmcClient:
+    """Build an Europe PMC client per request (no global mutable HTTP client)."""
+    settings = get_settings()
+    return EuropePmcClient(timeout_seconds=settings.http_timeout_seconds)
+
+
+def get_publication_repository(db: Session = Depends(get_db_session)) -> PublicationRepository:
+    """Build a publication repository bound to the request session."""
+    return PublicationRepository(db)
+
+
+def get_literature_service(
+    db: Session = Depends(get_db_session),
+    client: EuropePmcClient = Depends(get_europe_pmc_client),
+) -> LiteratureService:
+    """Compose the LIT-1 literature discovery service."""
+    return LiteratureService(session=db, client=client)

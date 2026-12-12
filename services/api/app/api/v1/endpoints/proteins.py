@@ -3,11 +3,13 @@
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import (
+    get_literature_service,
     get_protein_ingestion_service,
     get_protein_repository,
     get_protein_search_service,
 )
 from app.core.exceptions import NotFoundError
+from app.modules.literature.service import LiteratureService
 from app.modules.proteins.service import (
     IngestionResult,
     ProteinIngestionService,
@@ -24,6 +26,7 @@ from app.schemas.protein import (
     ProteinSearchRequest,
     ProteinSearchResponse,
 )
+from app.schemas.publication import ProteinPublicationRead
 
 router = APIRouter(prefix="/proteins", tags=["proteins"])
 
@@ -136,6 +139,47 @@ def get_protein(
     if protein is None:
         raise NotFoundError("Protein", protein_id)
     return ProteinRead.model_validate(protein)
+
+
+@router.get(
+    "/{protein_id}/publications",
+    response_model=PaginatedResponse[ProteinPublicationRead],
+    responses={404: {"model": ErrorResponse}},
+    summary="List persisted candidate publications associated with a protein",
+)
+def list_protein_publications(
+    protein_id: str,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    service: LiteratureService = Depends(get_literature_service),
+) -> PaginatedResponse[ProteinPublicationRead]:
+    """Return paginated candidate publications with first-discovery provenance."""
+    pairs, total = service.list_protein_publications(
+        protein_id=protein_id, limit=limit, offset=offset
+    )
+    items = [
+        ProteinPublicationRead(
+            id=pub.id,
+            external_id=pub.external_id,
+            title=pub.title,
+            authors=pub.authors,
+            journal=pub.journal,
+            publication_date=pub.publication_date,
+            doi=pub.doi,
+            abstract=pub.abstract,
+            source_url=pub.source_url,
+            protein_id=assoc.protein_id,
+            publication_id=assoc.publication_id,
+            source_name=assoc.source_name,
+            query_text=assoc.query_text,
+            source_snapshot_id=assoc.source_snapshot_id,
+            retrieved_at=assoc.retrieved_at,
+        )
+        for assoc, pub in pairs
+    ]
+    return PaginatedResponse[ProteinPublicationRead](
+        items=items, total=total, limit=limit, offset=offset
+    )
 
 
 def _ingestion_status(result: IngestionResult) -> IngestionStatus:

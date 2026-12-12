@@ -610,3 +610,50 @@ export interface BatchCreateRequest {
   idempotency_key?: string | null;
   submitted_by?: string | null;
 }
+
+// ---------------------------------------------------------------------------
+// Literature discovery (LIT-1)
+// ---------------------------------------------------------------------------
+export interface Publication {
+  id: string;
+  external_id: string;
+  title: string;
+  authors: string[];
+  journal: string | null;
+  publication_date: string | null;
+  doi: string | null;
+  abstract: string | null;
+  source_url: string | null;
+}
+
+export interface ProteinPublication extends Publication {
+  protein_id: string;
+  publication_id: string;
+  source_name: string;
+  query_text: string;
+  source_snapshot_id: string | null;
+  retrieved_at: string;
+  candidate_status: "candidate_publication";
+}
+
+export interface LiteratureSearchRequest {
+  protein_id: string;
+  additional_terms?: string[];
+  include_organism?: boolean;
+  page_size?: number;
+  cursor_mark?: string;
+}
+
+export interface LiteratureSearchResponse {
+  protein_id: string;
+  source: string;
+  query_text: string;
+  source_snapshot_id: string;
+  retrieved_at: string;
+  hit_count: number;
+  next_cursor_mark: string | null;
+  created_publications: number;
+  linked_publications: number;
+  candidate_status: "candidate_publication";
+  items: Publication[];
+}

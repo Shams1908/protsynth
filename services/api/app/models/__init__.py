@@ -8,6 +8,7 @@ from app.models.evidence import Evidence
 from app.models.finding import Finding
 from app.models.processing_run import ProcessingRun
 from app.models.protein import Protein
+from app.models.protein_publication import ProteinPublication
 from app.models.publication import Publication
 from app.models.residue_mapping import ResidueMapping
 from app.models.review_record import ReviewRecord
@@ -24,6 +25,7 @@ __all__ = [
     "Finding",
     "ProcessingRun",
     "Protein",
+    "ProteinPublication",
     "Publication",
     "ResidueMapping",
     "ReviewRecord",

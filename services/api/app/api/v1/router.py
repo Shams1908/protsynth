@@ -11,6 +11,7 @@ from app.api.v1.endpoints import (
     dashboard,
     dossiers,
     evidence,
+    literature,
     proteins,
     reviews,
     structures,
@@ -23,6 +24,7 @@ api_v1_router.include_router(dossiers.router)
 api_v1_router.include_router(constructs.router)
 api_v1_router.include_router(structures.router)
 api_v1_router.include_router(evidence.router)
+api_v1_router.include_router(literature.router)
 api_v1_router.include_router(dashboard.router)
 api_v1_router.include_router(analytics.router)
 api_v1_router.include_router(comparisons.router)
