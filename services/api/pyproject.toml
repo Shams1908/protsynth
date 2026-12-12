@@ -34,6 +34,9 @@ include = ["app*"]
 testpaths = ["tests"]
 pythonpath = ["."]
 asyncio_mode = "auto"
+markers = [
+    "live: tests that call a live external service (skipped unless AGNES_API_KEY is set)",
+]
 
 [tool.ruff]
 line-length = 100

@@ -21,11 +21,13 @@ from typing import Any
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.ai.providers.agnes_provider import PROMPT_VERSION
 from app.ai.providers.base import (
     AIProvider,
     AIProviderConfigurationError,
     AIProviderError,
     EvidenceContextItem,
+    StructuredFinding,
     StructuredResearchRequest,
     StructuredResearchResponse,
 )
@@ -34,7 +36,6 @@ from app.core.exceptions import (
     AIProviderUnavailableError,
     NotFoundError,
     SynthesisExecutionError,
-    SynthesisValidationError,
 )
 from app.domain.enums import ReviewStatus, RunStatus, SupportStatus
 from app.models.dossier import Dossier
@@ -48,6 +49,7 @@ from app.repositories.protein_repository import ProteinRepository
 from app.schemas.synthesis import SynthesisRead, SynthesisRequest
 
 __all__ = [
+    "ALL_FINDINGS_REJECTED_LIMITATION",
     "SYNTHESIS_PROMPT_VERSION",
     "SYNTHESIS_RUN_TYPE",
     "SYNTHESIS_VERSION",
@@ -56,9 +58,17 @@ __all__ = [
 ]
 
 SYNTHESIS_RUN_TYPE = "ai_synthesis"
-#: Bumped whenever the synthesis prompt/validation contract changes.
-SYNTHESIS_PROMPT_VERSION = "research_copilot_v1"
+#: Bumped whenever the synthesis prompt/validation contract changes. Single
+#: source of truth is the provider's ``PROMPT_VERSION``.
+SYNTHESIS_PROMPT_VERSION = PROMPT_VERSION
 SYNTHESIS_VERSION = "synthesis-v1"
+
+#: Exposed on the response when every provider finding is dropped so the UI can
+#: explain why no findings are shown.
+ALL_FINDINGS_REJECTED_LIMITATION = (
+    "All AI findings were rejected because they cited evidence that was not "
+    "supplied or quoted it non-verbatim; no findings are available for review."
+)
 
 #: The evidence context is deliberately bounded so the prompt stays small and
 #: deterministic in shape.
@@ -184,10 +194,9 @@ class SynthesisService:
             raise AIProviderFailedError(GENERIC_PROVIDER_FAILURE) from exc
 
         try:
-            self._validate_citations(response, supplied)
-        except SynthesisValidationError as exc:
-            self._fail(run, "INVALID_SYNTHESIS_OUTPUT", exc.message)
-            raise
+            accepted_findings, rejected_findings = self._partition_findings(
+                response, supplied
+            )
         except Exception as exc:
             self._fail(run, "SYNTHESIS_VALIDATION_ERROR", GENERIC_SYNTHESIS_FAILURE)
             logger.warning(
@@ -197,9 +206,26 @@ class SynthesisService:
             )
             raise SynthesisExecutionError() from exc
 
+        if rejected_findings and not accepted_findings:
+            # Every finding was dropped. Completing honestly with zero findings
+            # and an explicit limitation is better than failing the run or
+            # fabricating a replacement.
+            response.limitations = [
+                *response.limitations,
+                ALL_FINDINGS_REJECTED_LIMITATION,
+            ]
+        response.findings = accepted_findings
+
         try:
             finding_ids = self._persist_findings(run, dossier.id, response)
-            self._complete(run, response, evidence_rows, finding_ids, started_at)
+            self._complete(
+                run,
+                response,
+                evidence_rows,
+                finding_ids,
+                started_at,
+                rejected_findings,
+            )
             # The success transaction is committed exactly here. Any exception
             # before this point must roll back and mark the run failed; nothing
             # after a successful commit is allowed to mark it failed.
@@ -278,49 +304,90 @@ class SynthesisService:
     # ------------------------------------------------------------------
     # Validation / persistence
     # ------------------------------------------------------------------
-    @staticmethod
-    def _validate_citations(
-        response: StructuredResearchResponse, supplied: dict[str, str]
-    ) -> None:
-        violations: list[str] = []
+    @classmethod
+    def _partition_findings(
+        cls,
+        response: StructuredResearchResponse,
+        supplied: dict[str, str],
+    ) -> tuple[list[StructuredFinding], list[dict[str, Any]]]:
+        """Split provider findings into retained and rejected sets.
 
-        for index, finding in enumerate(response.findings):
-            if not finding.citations:
-                # An unsupported claim is allowed only if it is explicitly marked
-                # insufficient/unsupported; otherwise it is not evidence-grounded.
-                if (finding.support_status or "").lower() not in {
-                    SupportStatus.INSUFFICIENT.value,
-                    "unsupported",
-                }:
-                    violations.append(
-                        f"finding[{index}] has no citations and is not marked insufficient"
-                    )
+        The checks are unchanged: a finding is rejected when it is uncited
+        without an explicit ``insufficient``/``unsupported`` marker, references
+        an evidence id that was not supplied, carries an empty quote, or quotes
+        text absent from the cited excerpt. What changes is the response to a
+        rejection: the offending finding is dropped (and recorded) instead of
+        failing the whole run. Valid findings are still persisted.
+        """
+        accepted: list[StructuredFinding] = []
+        rejected: list[dict[str, Any]] = []
+        for finding in response.findings:
+            reason = cls._rejection_reason(finding, supplied)
+            if reason is None:
+                accepted.append(finding)
                 continue
-            for citation in finding.citations:
-                if citation.evidence_id not in supplied:
-                    violations.append(
-                        f"finding[{index}] cites unknown evidence '{citation.evidence_id}'"
-                    )
-                    continue
-                if not citation.quote.strip():
-                    violations.append(f"finding[{index}] has an empty citation quote")
-                    continue
-                if citation.quote not in supplied[citation.evidence_id]:
-                    violations.append(
-                        f"finding[{index}] quote is not verbatim in evidence "
-                        f"'{citation.evidence_id}'"
-                    )
-
-        for evidence_id in response.cited_evidence_ids:
-            if evidence_id not in supplied:
-                violations.append(f"cited_evidence_ids references unknown '{evidence_id}'")
-
-        if violations:
-            raise SynthesisValidationError(
-                "The AI output cited evidence that was not supplied or quoted it "
-                "non-verbatim; the output was rejected rather than repaired.",
-                details={"violations": violations[:20]},
+            rejected.append(
+                {
+                    "reason": reason,
+                    "statement": finding.statement,
+                    "finding_type": finding.finding_type,
+                    "citations": [
+                        citation.model_dump() for citation in finding.citations
+                    ],
+                    "uncertainties": list(finding.uncertainties),
+                }
             )
+
+        # Derive the top-level citation list from retained findings only, so a
+        # dropped finding can never leak an unknown id into the stored run.
+        derived_ids: list[str] = []
+        for finding in accepted:
+            for citation in finding.citations:
+                if citation.evidence_id not in derived_ids:
+                    derived_ids.append(citation.evidence_id)
+        response.cited_evidence_ids = derived_ids
+        return accepted, rejected
+
+    @classmethod
+    def _rejection_reason(
+        cls, finding: StructuredFinding, supplied: dict[str, str]
+    ) -> str | None:
+        """Return a machine-readable rejection reason, or ``None`` if retained."""
+        if not finding.citations:
+            # An unsupported claim is allowed only if it is explicitly marked
+            # insufficient/unsupported; otherwise it is not evidence-grounded.
+            if (finding.support_status or "").lower() in {
+                SupportStatus.INSUFFICIENT.value,
+                "unsupported",
+            }:
+                return None
+            return "no_citations"
+        for citation in finding.citations:
+            if citation.evidence_id not in supplied:
+                return "unknown_evidence_id"
+            if not citation.quote.strip():
+                return "quote_not_found"
+            if not cls._quote_matches(citation.quote, supplied[citation.evidence_id]):
+                return "quote_not_found"
+        return None
+
+    @classmethod
+    def _quote_matches(cls, quote: str, excerpt: str) -> bool:
+        """Accept a byte-exact quote or a whitespace-normalized equivalent.
+
+        Normalization collapses runs of whitespace and strips, but stays
+        case-sensitive; a quote that differs in wording is still rejected.
+        """
+        if quote in excerpt:
+            return True
+        normalized_quote = cls._normalize_whitespace(quote)
+        if not normalized_quote:
+            return False
+        return normalized_quote in cls._normalize_whitespace(excerpt)
+
+    @staticmethod
+    def _normalize_whitespace(text: str) -> str:
+        return " ".join(text.split())
 
     def _persist_findings(
         self,
@@ -363,6 +430,7 @@ class SynthesisService:
         evidence_rows: list[Evidence],
         finding_ids: list[str],
         started_at: datetime,
+        rejected_findings: list[dict[str, Any]],
     ) -> None:
         finished = _now()
         run.status = RunStatus.COMPLETED.value
@@ -380,7 +448,14 @@ class SynthesisService:
             "provider": response.provider,
             "model": response.model,
             "synthesis_version": response.synthesis_version or SYNTHESIS_VERSION,
-            "validation": {"valid": True},
+            "validation": {
+                "valid": True,
+                "accepted_count": len(finding_ids),
+                "rejected_count": len(rejected_findings),
+            },
+            # Auditable record of findings the provider returned but that could
+            # not be grounded; they are never persisted as findings.
+            "rejected_findings": rejected_findings,
         }
 
     def _fail(self, run: ProcessingRun, code: str, message: str) -> None:

@@ -204,9 +204,20 @@ def test_unknown_evidence_id_invalidates_output(
         "/api/v1/synthesis",
         json={"research_question": "Q", "protein_id": protein.id},
     )
-    assert response.status_code == 422
-    assert response.json()["error"]["code"] == "INVALID_SYNTHESIS_OUTPUT"
+    # The offending finding is dropped, never persisted.
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["findings"] == []
     assert db_session.scalars(select(Finding)).first() is None
+    # The reduction is auditable in the run payload.
+    run = _latest_synthesis_run(db_session)
+    assert run is not None and run.output_payload is not None
+    rejected = run.output_payload["rejected_findings"]
+    assert len(rejected) == 1
+    assert rejected[0]["reason"] == "unknown_evidence_id"
+    assert rejected[0]["statement"] == "The construct was expressed in E. coli."
+    # The UI is told why no findings are shown.
+    assert any("rejected" in limitation.lower() for limitation in body["limitations"])
 
 
 def test_non_verbatim_quote_invalidates_output(
@@ -222,7 +233,16 @@ def test_non_verbatim_quote_invalidates_output(
         "/api/v1/synthesis",
         json={"research_question": "Q", "protein_id": protein.id},
     )
-    assert response.status_code == 422
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["findings"] == []
+    assert db_session.scalars(select(Finding)).first() is None
+    run = _latest_synthesis_run(db_session)
+    assert run is not None and run.output_payload is not None
+    rejected = run.output_payload["rejected_findings"]
+    assert len(rejected) == 1
+    assert rejected[0]["reason"] == "quote_not_found"
+    assert rejected[0]["statement"] == "The construct was expressed in E. coli."
 
 
 def test_valid_citations_are_accepted_and_persisted(
@@ -291,7 +311,13 @@ def test_unsupported_claim_must_be_marked_insufficient(
         "/api/v1/synthesis",
         json={"research_question": "Q", "protein_id": protein.id},
     )
-    assert rejected.status_code == 422
+    # An uncited, unmarked claim is dropped rather than persisted.
+    assert rejected.status_code == 200, rejected.text
+    assert rejected.json()["findings"] == []
+    assert db_session.scalars(select(Finding)).first() is None
+    run = _latest_synthesis_run(db_session)
+    assert run is not None and run.output_payload is not None
+    assert run.output_payload["rejected_findings"][0]["reason"] == "no_citations"
 
     marked = StructuredResearchResponse(
         provider="test",
