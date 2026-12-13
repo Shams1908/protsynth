@@ -18,6 +18,7 @@ from app.modules.batch.executor import BatchExecutor, ThreadBatchExecutor
 from app.modules.batch.service import BatchService
 from app.modules.comparisons.service import SequenceComparisonService
 from app.modules.dashboard.service import DashboardService
+from app.modules.evidence.service import EvidenceService, ExtractionService
 from app.modules.literature.service import LiteratureService
 from app.modules.proteins.service import ProteinIngestionService, ProteinSearchService
 from app.modules.review.service import ReviewService
@@ -224,3 +225,16 @@ def get_literature_service(
 ) -> LiteratureService:
     """Compose the LIT-1 literature discovery service."""
     return LiteratureService(session=db, client=client)
+
+
+# ---------------------------------------------------------------------------
+# LIT-3B: deterministic experimental evidence extraction & review
+# ---------------------------------------------------------------------------
+def get_extraction_service(db: Session = Depends(get_db_session)) -> ExtractionService:
+    """Compose the LIT-3B deterministic extraction service."""
+    return ExtractionService(session=db)
+
+
+def get_evidence_service(db: Session = Depends(get_db_session)) -> EvidenceService:
+    """Compose the LIT-3B evidence detail and review service."""
+    return EvidenceService(session=db)

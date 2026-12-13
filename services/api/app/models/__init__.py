@@ -5,6 +5,7 @@ from app.models.comparison import SequenceComparison
 from app.models.construct import Construct
 from app.models.dossier import Dossier, DossierEvidence
 from app.models.evidence import Evidence
+from app.models.extraction import EvidenceSource, ExtractionRun
 from app.models.finding import Finding
 from app.models.processing_run import ProcessingRun
 from app.models.protein import Protein
@@ -28,6 +29,8 @@ __all__ = [
     "Dossier",
     "DossierEvidence",
     "Evidence",
+    "EvidenceSource",
+    "ExtractionRun",
     "Finding",
     "FullTextRetrievalAttempt",
     "ProcessingRun",

@@ -3,12 +3,14 @@
 from fastapi import APIRouter, Depends, Query
 
 from app.api.deps import (
+    get_extraction_service,
     get_literature_service,
     get_protein_ingestion_service,
     get_protein_repository,
     get_protein_search_service,
 )
 from app.core.exceptions import NotFoundError
+from app.modules.evidence.service import ExtractionService
 from app.modules.literature.service import LiteratureService
 from app.modules.proteins.service import (
     IngestionResult,
@@ -17,6 +19,12 @@ from app.modules.proteins.service import (
 )
 from app.repositories.protein_repository import ProteinRepository
 from app.schemas.common import ErrorResponse, PaginatedResponse
+from app.schemas.evidence import (
+    EvidenceRead,
+    ExtractEvidenceRequest,
+    ExtractEvidenceResponse,
+    ExtractionRunRead,
+)
 from app.schemas.protein import (
     IngestionStatus,
     ProteinIngestionRequest,
@@ -247,6 +255,57 @@ def assess_protein_publications_relevance(
         assessed_count=outcome.assessed_count,
         skipped_count=outcome.skipped_count,
         items=items,
+    )
+
+
+@router.post(
+    "/{protein_id}/publications/{publication_id}/extract-evidence",
+    response_model=ExtractEvidenceResponse,
+    responses={404: {"model": ErrorResponse}},
+    summary="Run deterministic experimental evidence extraction on a publication full text",
+)
+def extract_evidence_from_publication(
+    protein_id: str,
+    publication_id: str,
+    payload: ExtractEvidenceRequest | None = None,
+    service: ExtractionService = Depends(get_extraction_service),
+) -> ExtractEvidenceResponse:
+    req = payload or ExtractEvidenceRequest()
+    outcome = service.extract_for_protein_publication(
+        protein_id=protein_id,
+        publication_id=publication_id,
+        full_text_version_number=req.full_text_version_number,
+        selected_section_types=req.selected_section_types,
+    )
+    return ExtractEvidenceResponse(
+        run=ExtractionRunRead.model_validate(outcome.run),
+        claims_created=outcome.claims_created,
+        claims_reused=outcome.claims_reused,
+        sources_attached=outcome.sources_attached,
+        items=[EvidenceRead.model_validate(ev) for ev in outcome.evidence_items],
+    )
+
+
+@router.get(
+    "/{protein_id}/extraction-runs",
+    response_model=PaginatedResponse[ExtractionRunRead],
+    responses={404: {"model": ErrorResponse}},
+    summary="List deterministic extraction run history for a protein",
+)
+def list_protein_extraction_runs(
+    protein_id: str,
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    service: ExtractionService = Depends(get_extraction_service),
+) -> PaginatedResponse[ExtractionRunRead]:
+    runs, total = service.list_runs_for_protein(
+        protein_id=protein_id, limit=limit, offset=offset
+    )
+    return PaginatedResponse[ExtractionRunRead](
+        items=[ExtractionRunRead.model_validate(r) for r in runs],
+        total=total,
+        limit=limit,
+        offset=offset,
     )
 
 

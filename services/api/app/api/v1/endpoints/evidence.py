@@ -1,21 +1,22 @@
-"""Evidence API endpoints."""
+"""Evidence API endpoints (compatibly extended in LIT-3B with detail sources & review)."""
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_db_session
-from app.core.exceptions import NotFoundError, UnsupportedEntityTypeError
-from app.models.evidence import Evidence
-from app.repositories.base import BaseRepository
+from app.api.deps import get_db_session, get_evidence_service
+from app.core.exceptions import UnsupportedEntityTypeError
+from app.modules.evidence.service import EvidenceService
 from app.repositories.evidence_repository import EvidenceRepository
 from app.schemas.common import ErrorResponse, PaginatedResponse
-from app.schemas.evidence import EvidenceRead
+from app.schemas.evidence import (
+    EvidenceDetailRead,
+    EvidenceRead,
+    EvidenceReviewRequest,
+)
 
 router = APIRouter(prefix="/evidence", tags=["evidence"])
 
 #: Entity types whose evidence associations are represented in the schema.
-#: ``protein`` is the only persisted, contract-defined relationship today; no
-#: relationship is invented for constructs, structures, or dossiers.
 SUPPORTED_EVIDENCE_ENTITY_TYPES = ("protein",)
 
 
@@ -40,11 +41,7 @@ def list_evidence(
     offset: int = Query(default=0, ge=0),
     db: Session = Depends(get_db_session),
 ) -> PaginatedResponse[EvidenceRead]:
-    """Return only evidence genuinely associated with the requested entity.
-
-    The ``(entity_type, entity_id)`` discriminator is the existing evidence
-    relationship; unsupported entity types are rejected rather than inferred.
-    """
+    """Return only evidence genuinely associated with the requested entity."""
     normalized_type = entity_type.strip().lower()
     if normalized_type not in SUPPORTED_EVIDENCE_ENTITY_TYPES:
         raise UnsupportedEntityTypeError(entity_type, list(SUPPORTED_EVIDENCE_ENTITY_TYPES))
@@ -63,13 +60,30 @@ def list_evidence(
 
 @router.get(
     "/{evidence_id}",
-    response_model=EvidenceRead,
+    response_model=EvidenceDetailRead,
     responses={404: {"model": ErrorResponse}},
-    summary="Get claim-level evidence by internal ID",
+    summary="Get claim-level evidence by internal ID with sources and review history",
 )
-def get_evidence(evidence_id: str, db: Session = Depends(get_db_session)) -> EvidenceRead:
-    repo = BaseRepository(db, Evidence)
-    evidence = repo.get_by_id(evidence_id)
-    if evidence is None:
-        raise NotFoundError("Evidence", evidence_id)
-    return EvidenceRead.model_validate(evidence)
+def get_evidence(
+    evidence_id: str,
+    service: EvidenceService = Depends(get_evidence_service),
+) -> EvidenceDetailRead:
+    return service.get_detail(evidence_id)
+
+
+@router.post(
+    "/{evidence_id}/review",
+    response_model=EvidenceDetailRead,
+    responses={
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+    summary="Verify, reject, dispute, annotate, or correct an evidence claim",
+)
+def review_evidence(
+    evidence_id: str,
+    payload: EvidenceReviewRequest,
+    service: EvidenceService = Depends(get_evidence_service),
+) -> EvidenceDetailRead:
+    return service.review_evidence(evidence_id, payload)

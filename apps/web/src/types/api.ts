@@ -230,6 +230,20 @@ export interface Evidence {
   confidence: number | null;
   verification_status: VerificationStatus;
   provenance: Record<string, unknown>;
+  extraction_run_id?: string | null;
+  claim_category?: ClaimCategory | null;
+  structured_payload?: Record<string, unknown> | null;
+  corrected_payload?: Record<string, unknown> | null;
+  assertion_mode?: AssertionMode;
+  claim_fingerprint?: string | null;
+  version?: number;
+  created_at?: string | null;
+}
+
+export interface EvidenceDetail extends Evidence {
+  extraction_run: ExtractionRun | null;
+  sources: EvidenceSource[];
+  review_history: ReviewHistoryEntry[];
 }
 
 /** Entity types the backend currently supports for evidence listing. */
@@ -780,4 +794,79 @@ export interface FullTextHistory {
   publication_id: string;
   versions: PublicationFullTextVersionSummary[];
   attempts: FullTextAttempt[];
+}
+
+// ---------------------------------------------------------------------------
+// Structured experimental evidence extraction & review (LIT-3B)
+// ---------------------------------------------------------------------------
+export type ClaimCategory =
+  | "construct"
+  | "mutation"
+  | "expression_host"
+  | "experimental_condition"
+  | "other";
+export type AssertionMode = "explicit" | "inferred";
+export type ExtractionRunStatus = "queued" | "running" | "completed" | "failed";
+export type ExtractorType = "deterministic_rule";
+export type EvidenceReviewDecision = "verified" | "rejected" | "disputed";
+
+export interface EvidenceSource {
+  id: string;
+  evidence_id: string;
+  extraction_run_id: string | null;
+  publication_id: string;
+  full_text_version_id: string;
+  paragraph_id: string;
+  source_snapshot_id: string;
+  quote_text: string;
+  quote_char_start: number;
+  quote_char_end: number;
+  paragraph_key: string | null;
+  section_path: string | null;
+  section_type: string | null;
+  section_heading: string | null;
+  created_at: string;
+}
+
+export interface ExtractionRun {
+  id: string;
+  protein_id: string;
+  publication_id: string;
+  full_text_version_id: string;
+  status: ExtractionRunStatus;
+  extractor_type: ExtractorType;
+  extractor_version: string;
+  model_name: string | null;
+  prompt_version: string | null;
+  selected_section_types: string[];
+  input_paragraph_count: number;
+  claims_created: number;
+  claims_reused: number;
+  error_code: string | null;
+  error_message: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+}
+
+export interface ExtractEvidenceRequest {
+  full_text_version_number?: number | null;
+  selected_section_types?: string[];
+  force?: boolean;
+}
+
+export interface ExtractEvidenceResponse {
+  run: ExtractionRun;
+  claims_created: number;
+  claims_reused: number;
+  sources_attached: number;
+  items: Evidence[];
+}
+
+export interface EvidenceReviewRequest {
+  expected_version: number;
+  decision?: EvidenceReviewDecision | null;
+  reviewer?: string | null;
+  notes?: string | null;
+  corrected_payload?: Record<string, unknown> | null;
 }

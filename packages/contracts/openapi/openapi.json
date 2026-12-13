@@ -452,6 +452,159 @@
         }
       }
     },
+    "/api/v1/proteins/{protein_id}/publications/{publication_id}/extract-evidence": {
+      "post": {
+        "tags": [
+          "proteins"
+        ],
+        "summary": "Run deterministic experimental evidence extraction on a publication full text",
+        "operationId": "extract_evidence_from_publication_api_v1_proteins__protein_id__publications__publication_id__extract_evidence_post",
+        "parameters": [
+          {
+            "name": "protein_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Protein Id"
+            }
+          },
+          {
+            "name": "publication_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Publication Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ExtractEvidenceRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtractEvidenceResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/proteins/{protein_id}/extraction-runs": {
+      "get": {
+        "tags": [
+          "proteins"
+        ],
+        "summary": "List deterministic extraction run history for a protein",
+        "operationId": "list_protein_extraction_runs_api_v1_proteins__protein_id__extraction_runs_get",
+        "parameters": [
+          {
+            "name": "protein_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Protein Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_ExtractionRunRead_"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/dossiers": {
       "get": {
         "tags": [
@@ -838,7 +991,7 @@
           "evidence"
         ],
         "summary": "List claim-level evidence for a supported persisted entity",
-        "description": "Return only evidence genuinely associated with the requested entity.\n\nThe ``(entity_type, entity_id)`` discriminator is the existing evidence\nrelationship; unsupported entity types are rejected rather than inferred.",
+        "description": "Return only evidence genuinely associated with the requested entity.",
         "operationId": "list_evidence_api_v1_evidence_get",
         "parameters": [
           {
@@ -918,7 +1071,7 @@
         "tags": [
           "evidence"
         ],
-        "summary": "Get claim-level evidence by internal ID",
+        "summary": "Get claim-level evidence by internal ID with sources and review history",
         "operationId": "get_evidence_api_v1_evidence__evidence_id__get",
         "parameters": [
           {
@@ -937,7 +1090,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/EvidenceRead"
+                  "$ref": "#/components/schemas/EvidenceDetailRead"
                 }
               }
             }
@@ -961,6 +1114,78 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/evidence/{evidence_id}/review": {
+      "post": {
+        "tags": [
+          "evidence"
+        ],
+        "summary": "Verify, reject, dispute, annotate, or correct an evidence claim",
+        "operationId": "review_evidence_api_v1_evidence__evidence_id__review_post",
+        "parameters": [
+          {
+            "name": "evidence_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Evidence Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvidenceReviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceDetailRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
           }
         }
       }
@@ -3458,6 +3683,198 @@
         "title": "EvidenceCitation",
         "description": "A verbatim quote drawn from a supplied evidence item.\n\n``quote`` must appear in the cited item's excerpt; ``evidence_id`` must\nreference an item that was actually supplied in the request context."
       },
+      "EvidenceDetailRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "entity_type": {
+            "type": "string",
+            "title": "Entity Type"
+          },
+          "entity_id": {
+            "type": "string",
+            "title": "Entity Id"
+          },
+          "publication_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Publication Id"
+          },
+          "evidence_type": {
+            "type": "string",
+            "title": "Evidence Type"
+          },
+          "extracted_claim": {
+            "type": "string",
+            "title": "Extracted Claim"
+          },
+          "source_excerpt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Excerpt"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 1.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "verification_status": {
+            "$ref": "#/components/schemas/VerificationStatus",
+            "default": "unverified"
+          },
+          "provenance": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Provenance"
+          },
+          "extraction_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extraction Run Id"
+          },
+          "claim_category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "construct",
+                  "mutation",
+                  "expression_host",
+                  "experimental_condition",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Category"
+          },
+          "structured_payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structured Payload"
+          },
+          "corrected_payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrected Payload"
+          },
+          "assertion_mode": {
+            "type": "string",
+            "enum": [
+              "explicit",
+              "inferred"
+            ],
+            "title": "Assertion Mode",
+            "default": "explicit"
+          },
+          "claim_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Fingerprint"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "default": 0
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "extraction_run": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExtractionRunRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceSourceRead"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "review_history": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceReviewHistoryEntryRead"
+            },
+            "type": "array",
+            "title": "Review History"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "entity_type",
+          "entity_id",
+          "evidence_type",
+          "extracted_claim"
+        ],
+        "title": "EvidenceDetailRead",
+        "description": "Enriched Evidence detail response including sources, extraction run, and review history."
+      },
       "EvidenceRead": {
         "properties": {
           "id": {
@@ -3523,6 +3940,96 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Provenance"
+          },
+          "extraction_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extraction Run Id"
+          },
+          "claim_category": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "construct",
+                  "mutation",
+                  "expression_host",
+                  "experimental_condition",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Category"
+          },
+          "structured_payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Structured Payload"
+          },
+          "corrected_payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrected Payload"
+          },
+          "assertion_mode": {
+            "type": "string",
+            "enum": [
+              "explicit",
+              "inferred"
+            ],
+            "title": "Assertion Mode",
+            "default": "explicit"
+          },
+          "claim_fingerprint": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Fingerprint"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "default": 0
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
           }
         },
         "type": "object",
@@ -3533,7 +4040,471 @@
           "evidence_type",
           "extracted_claim"
         ],
-        "title": "EvidenceRead"
+        "title": "EvidenceRead",
+        "description": "Backward-compatible Evidence read schema extended with LIT-3B fields."
+      },
+      "EvidenceReviewHistoryEntryRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "entity_type": {
+            "type": "string",
+            "title": "Entity Type"
+          },
+          "entity_id": {
+            "type": "string",
+            "title": "Entity Id"
+          },
+          "reviewer": {
+            "type": "string",
+            "title": "Reviewer"
+          },
+          "review_status": {
+            "type": "string",
+            "title": "Review Status"
+          },
+          "previous_status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Status"
+          },
+          "record_type": {
+            "type": "string",
+            "title": "Record Type"
+          },
+          "review_notes": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Notes"
+          },
+          "reviewed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Reviewed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "entity_type",
+          "entity_id",
+          "reviewer",
+          "review_status",
+          "record_type",
+          "reviewed_at"
+        ],
+        "title": "EvidenceReviewHistoryEntryRead"
+      },
+      "EvidenceReviewRequest": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "description": "Optimistic-locking version from the loaded Evidence record."
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "verified",
+                  "rejected",
+                  "disputed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision",
+            "description": "New verification status ('verified', 'rejected', 'disputed'). Omit to add an annotation without changing status."
+          },
+          "reviewer": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewer"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "corrected_payload": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Corrected Payload",
+            "description": "Optional human-corrected structured payload (validated against claim_category; original structured_payload is never overwritten)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "expected_version"
+        ],
+        "title": "EvidenceReviewRequest"
+      },
+      "EvidenceSourceRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "evidence_id": {
+            "type": "string",
+            "title": "Evidence Id"
+          },
+          "extraction_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extraction Run Id"
+          },
+          "publication_id": {
+            "type": "string",
+            "title": "Publication Id"
+          },
+          "full_text_version_id": {
+            "type": "string",
+            "title": "Full Text Version Id"
+          },
+          "paragraph_id": {
+            "type": "string",
+            "title": "Paragraph Id"
+          },
+          "source_snapshot_id": {
+            "type": "string",
+            "title": "Source Snapshot Id"
+          },
+          "quote_text": {
+            "type": "string",
+            "title": "Quote Text"
+          },
+          "quote_char_start": {
+            "type": "integer",
+            "title": "Quote Char Start"
+          },
+          "quote_char_end": {
+            "type": "integer",
+            "title": "Quote Char End"
+          },
+          "paragraph_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paragraph Key"
+          },
+          "section_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Path"
+          },
+          "section_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Type"
+          },
+          "section_heading": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section Heading"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "evidence_id",
+          "publication_id",
+          "full_text_version_id",
+          "paragraph_id",
+          "source_snapshot_id",
+          "quote_text",
+          "quote_char_start",
+          "quote_char_end",
+          "created_at"
+        ],
+        "title": "EvidenceSourceRead"
+      },
+      "ExtractEvidenceRequest": {
+        "properties": {
+          "full_text_version_number": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Text Version Number",
+            "description": "Specific immutable full-text version number; defaults to latest."
+          },
+          "selected_section_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "minItems": 1,
+            "title": "Selected Section Types",
+            "description": "Section types eligible for candidate paragraph selection."
+          },
+          "force": {
+            "type": "boolean",
+            "title": "Force",
+            "description": "Always execute a new extraction run even if a prior completed run exists.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "ExtractEvidenceRequest"
+      },
+      "ExtractEvidenceResponse": {
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/ExtractionRunRead"
+          },
+          "claims_created": {
+            "type": "integer",
+            "title": "Claims Created"
+          },
+          "claims_reused": {
+            "type": "integer",
+            "title": "Claims Reused"
+          },
+          "sources_attached": {
+            "type": "integer",
+            "title": "Sources Attached"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRead"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "run",
+          "claims_created",
+          "claims_reused",
+          "sources_attached"
+        ],
+        "title": "ExtractEvidenceResponse"
+      },
+      "ExtractionRunRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "protein_id": {
+            "type": "string",
+            "title": "Protein Id"
+          },
+          "publication_id": {
+            "type": "string",
+            "title": "Publication Id"
+          },
+          "full_text_version_id": {
+            "type": "string",
+            "title": "Full Text Version Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "extractor_type": {
+            "type": "string",
+            "const": "deterministic_rule",
+            "title": "Extractor Type"
+          },
+          "extractor_version": {
+            "type": "string",
+            "title": "Extractor Version"
+          },
+          "model_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Name"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "selected_section_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Selected Section Types"
+          },
+          "input_paragraph_count": {
+            "type": "integer",
+            "title": "Input Paragraph Count",
+            "default": 0
+          },
+          "claims_created": {
+            "type": "integer",
+            "title": "Claims Created",
+            "default": 0
+          },
+          "claims_reused": {
+            "type": "integer",
+            "title": "Claims Reused",
+            "default": 0
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "protein_id",
+          "publication_id",
+          "full_text_version_id",
+          "status",
+          "extractor_type",
+          "extractor_version",
+          "created_at"
+        ],
+        "title": "ExtractionRunRead"
       },
       "FullTextAttemptRead": {
         "properties": {
@@ -3996,6 +4967,37 @@
           "offset"
         ],
         "title": "PaginatedResponse[EvidenceRead]"
+      },
+      "PaginatedResponse_ExtractionRunRead_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ExtractionRunRead"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "limit",
+          "offset"
+        ],
+        "title": "PaginatedResponse[ExtractionRunRead]"
       },
       "PaginatedResponse_ProteinPublicationRead_": {
         "properties": {
