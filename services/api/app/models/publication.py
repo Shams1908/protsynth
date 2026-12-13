@@ -4,7 +4,7 @@ import uuid
 from datetime import date
 from typing import TYPE_CHECKING
 
-from sqlalchemy import JSON, Date, String, Text
+from sqlalchemy import JSON, Boolean, Date, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -28,6 +28,11 @@ class Publication(Base):
     doi: Mapped[str | None] = mapped_column(String(128), index=True, nullable=True)
     abstract: Mapped[str | None] = mapped_column(Text, nullable=True)
     source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Additive (LIT-2): Europe PMC accessibility & keyword metadata (null-only backfill).
+    pmcid: Mapped[str | None] = mapped_column(String(32), index=True, nullable=True)
+    is_open_access: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    in_epmc: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    keywords: Mapped[list[str]] = mapped_column(JSON, default=list, nullable=False)
 
     constructs: Mapped[list["Construct"]] = relationship(
         "Construct", back_populates="source_publication"

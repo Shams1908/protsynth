@@ -25,6 +25,36 @@ export const API_ENDPOINTS = {
     search: "/api/v1/proteins/search",
     ingest: "/api/v1/proteins/ingest",
     detail: (proteinId: string) => `/api/v1/proteins/${encodeURIComponent(proteinId)}`,
+    publications: (proteinId: string, limit = 20, offset = 0, relevanceTier?: string | null) =>
+      paginated(
+        `/api/v1/proteins/${encodeURIComponent(proteinId)}/publications`,
+        limit,
+        offset,
+        relevanceTier ? { relevance_tier: relevanceTier } : undefined
+      ),
+    assessPublicationsRelevance: (proteinId: string) =>
+      `/api/v1/proteins/${encodeURIComponent(proteinId)}/publications/assess-relevance`,
+  },
+
+  literature: {
+    search: "/api/v1/literature/search",
+  },
+
+  publications: {
+    detail: (publicationId: string) => `/api/v1/publications/${encodeURIComponent(publicationId)}`,
+    fullText: (publicationId: string, version?: number | null, sectionType?: string | null) => {
+      const params = new URLSearchParams();
+      if (version != null) params.set("version", String(version));
+      if (sectionType) params.set("section_type", sectionType);
+      const qs = params.toString();
+      return `/api/v1/publications/${encodeURIComponent(publicationId)}/full-text${qs ? `?${qs}` : ""}`;
+    },
+    fullTextVersions: (publicationId: string, limit = 20, offset = 0) =>
+      paginated(
+        `/api/v1/publications/${encodeURIComponent(publicationId)}/full-text/versions`,
+        limit,
+        offset
+      ),
   },
 
   dossiers: {
