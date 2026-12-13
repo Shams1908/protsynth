@@ -50,6 +50,13 @@ class PublicationFullTextVersion(Base):
         UniqueConstraint(
             "publication_id", "source_snapshot_id", name="uq_pub_ft_versions_pub_snap"
         ),
+        UniqueConstraint("id", "publication_id", name="uq_pub_ft_versions_id_pub"),
+        UniqueConstraint(
+            "id",
+            "publication_id",
+            "source_snapshot_id",
+            name="uq_pub_ft_versions_id_pub_snap",
+        ),
         Index("ix_pub_ft_versions_pub_ver", "publication_id", "version_number"),
     )
 
@@ -149,6 +156,7 @@ class PublicationParagraph(Base):
 
     __tablename__ = "publication_paragraphs"
     __table_args__ = (
+        UniqueConstraint("id", "full_text_version_id", name="uq_pub_paragraphs_id_ver"),
         UniqueConstraint(
             "full_text_version_id", "paragraph_key", name="uq_pub_paragraphs_ver_key"
         ),

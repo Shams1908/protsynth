@@ -34,6 +34,10 @@ export const API_ENDPOINTS = {
       ),
     assessPublicationsRelevance: (proteinId: string) =>
       `/api/v1/proteins/${encodeURIComponent(proteinId)}/publications/assess-relevance`,
+    extractEvidence: (proteinId: string, publicationId: string) =>
+      `/api/v1/proteins/${encodeURIComponent(proteinId)}/publications/${encodeURIComponent(publicationId)}/extract-evidence`,
+    extractionRuns: (proteinId: string, limit = 20, offset = 0) =>
+      paginated(`/api/v1/proteins/${encodeURIComponent(proteinId)}/extraction-runs`, limit, offset),
   },
 
   literature: {
@@ -82,6 +86,7 @@ export const API_ENDPOINTS = {
         entity_id: entityId,
       }),
     detail: (evidenceId: string) => `/api/v1/evidence/${encodeURIComponent(evidenceId)}`,
+    review: (evidenceId: string) => `/api/v1/evidence/${encodeURIComponent(evidenceId)}/review`,
   },
 
   dashboard: {
