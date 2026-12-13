@@ -1,11 +1,72 @@
-"""Isolated integration client for Europe PMC REST search."""
+"""Isolated integration client for Europe PMC REST search and full-text XML."""
 
+import hashlib
+import re
 from datetime import UTC, date, datetime
 from typing import Any
 
 from app.core.exceptions import ExternalIntegrationError
 from app.integrations.base import ScientificIntegrationClient
-from app.integrations.europe_pmc.schemas import EuropePmcArticle, EuropePmcSearchResult
+from app.integrations.europe_pmc.schemas import (
+    EuropePmcArticle,
+    EuropePmcFullTextPayload,
+    EuropePmcSearchResult,
+)
+
+_PMCID_PATTERN = re.compile(r"^PMC\d+$")
+
+
+class OversizedFullTextError(ExternalIntegrationError):
+    """Raised when Europe PMC full-text XML exceeds the configured byte limit."""
+
+    def __init__(self, pmcid: str, byte_length: int, max_bytes: int) -> None:
+        super().__init__(
+            "europe_pmc_fulltext",
+            f"Full-text XML for '{pmcid}' ({byte_length} bytes) exceeds limit ({max_bytes} bytes).",
+        )
+        self.code = "OVERSIZED_FULL_TEXT"
+        self.details = {
+            "source": "europe_pmc_fulltext",
+            "pmcid": pmcid,
+            "byte_length": byte_length,
+            "max_bytes": max_bytes,
+        }
+
+
+def is_valid_pmcid(value: str | None) -> bool:
+    """Validate that a PMCID matches ``PMC<digits>`` (prevents path/URL injection)."""
+    if not value:
+        return False
+    return _PMCID_PATTERN.match(value.strip().upper()) is not None
+
+
+def _parse_yn_flag(value: Any) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        upper = value.strip().upper()
+        if upper == "Y":
+            return True
+        if upper == "N":
+            return False
+    return None
+
+
+def _extract_keywords(raw: dict[str, Any]) -> list[str]:
+    kw_list = raw.get("keywordList")
+    if isinstance(kw_list, dict):
+        items = kw_list.get("keyword")
+        if isinstance(items, list):
+            seen: set[str] = set()
+            result: list[str] = []
+            for item in items:
+                if isinstance(item, str) and item.strip():
+                    cleaned = item.strip()
+                    if cleaned.lower() not in seen:
+                        seen.add(cleaned.lower())
+                        result.append(cleaned)
+            return result
+    return []
 
 
 def _parse_publication_date(raw: dict[str, Any]) -> date | None:
@@ -83,6 +144,13 @@ def _normalize_article(raw: dict[str, Any]) -> EuropePmcArticle | None:
         abstract_raw.strip() if isinstance(abstract_raw, str) and abstract_raw.strip() else None
     )
 
+    raw_pmcid = raw.get("pmcid")
+    pmcid: str | None = None
+    if isinstance(raw_pmcid, str) and is_valid_pmcid(raw_pmcid):
+        pmcid = raw_pmcid.strip().upper()
+    elif provider_source.upper() == "PMC" and is_valid_pmcid(provider_id):
+        pmcid = provider_id.strip().upper()
+
     return EuropePmcArticle(
         external_id=f"europe_pmc:{provider_source}:{provider_id}",
         provider_source=provider_source,
@@ -94,6 +162,10 @@ def _normalize_article(raw: dict[str, Any]) -> EuropePmcArticle | None:
         doi=doi,
         abstract=abstract,
         source_url=_build_source_url(provider_source, provider_id),
+        pmcid=pmcid,
+        is_open_access=_parse_yn_flag(raw.get("isOpenAccess")),
+        in_epmc=_parse_yn_flag(raw.get("inEPMC")),
+        keywords=_extract_keywords(raw),
     )
 
 
@@ -159,4 +231,50 @@ class EuropePmcClient(ScientificIntegrationClient):
             next_cursor_mark=next_cursor_mark,
             articles=articles,
             raw_payload=payload,
+        )
+
+    async def fetch_full_text_xml(
+        self, pmcid: str, *, max_bytes: int = 15_728_640
+    ) -> EuropePmcFullTextPayload | None:
+        """Fetch raw JATS XML for a validated PMCID; return None on HTTP 404.
+
+        Enforces ``max_bytes`` without silent truncation and hashes original bytes.
+        """
+        normalized = (pmcid or "").strip().upper()
+        if not is_valid_pmcid(normalized):
+            raise ValueError("pmcid must match 'PMC<digits>'")
+
+        response = await self._get_response(f"{normalized}/fullTextXML")
+        if response.status_code == 404:
+            return None
+        self._raise_for_status(response)
+
+        content_length_header = response.headers.get("Content-Length")
+        if content_length_header is not None:
+            try:
+                declared = int(content_length_header)
+                if declared > max_bytes:
+                    raise OversizedFullTextError(normalized, declared, max_bytes)
+            except ValueError:
+                pass
+
+        raw_bytes = response.content or b""
+        if len(raw_bytes) > max_bytes:
+            raise OversizedFullTextError(normalized, len(raw_bytes), max_bytes)
+
+        content_hash = hashlib.sha256(raw_bytes).hexdigest()
+        try:
+            raw_xml = raw_bytes.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ExternalIntegrationError(
+                "europe_pmc_fulltext", f"Full-text response for '{normalized}' is not valid UTF-8"
+            ) from exc
+
+        return EuropePmcFullTextPayload(
+            pmcid=normalized,
+            source_url=str(response.request.url),
+            retrieved_at=datetime.now(UTC),
+            content_hash=content_hash,
+            byte_length=len(raw_bytes),
+            raw_xml=raw_xml,
         )

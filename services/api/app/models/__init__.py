@@ -10,6 +10,12 @@ from app.models.processing_run import ProcessingRun
 from app.models.protein import Protein
 from app.models.protein_publication import ProteinPublication
 from app.models.publication import Publication
+from app.models.publication_full_text import (
+    FullTextRetrievalAttempt,
+    PublicationFullTextVersion,
+    PublicationParagraph,
+    PublicationSection,
+)
 from app.models.residue_mapping import ResidueMapping
 from app.models.review_record import ReviewRecord
 from app.models.source_snapshot import SourceSnapshot
@@ -23,10 +29,14 @@ __all__ = [
     "DossierEvidence",
     "Evidence",
     "Finding",
+    "FullTextRetrievalAttempt",
     "ProcessingRun",
     "Protein",
     "ProteinPublication",
     "Publication",
+    "PublicationFullTextVersion",
+    "PublicationParagraph",
+    "PublicationSection",
     "ResidueMapping",
     "ReviewRecord",
     "SequenceComparison",

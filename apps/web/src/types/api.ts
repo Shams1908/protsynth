@@ -612,8 +612,28 @@ export interface BatchCreateRequest {
 }
 
 // ---------------------------------------------------------------------------
-// Literature discovery (LIT-1)
+// Literature discovery, heuristic relevance & full-text (LIT-1 & LIT-2)
 // ---------------------------------------------------------------------------
+export type RelevanceTier = "unassessed" | "low" | "medium" | "high";
+export type FullTextOutcome =
+  | "succeeded"
+  | "unchanged"
+  | "unavailable_no_pmcid"
+  | "restricted_not_oa"
+  | "unavailable_upstream"
+  | "oversized_payload"
+  | "parse_failed"
+  | "fetch_failed_retryable";
+
+export interface RelevanceSignal {
+  signal_type: string;
+  field: string;
+  matched_token: string;
+  weight: number;
+  polarity: "positive" | "negative" | "ambiguous" | "diagnostic";
+  note: string;
+}
+
 export interface Publication {
   id: string;
   external_id: string;
@@ -624,6 +644,10 @@ export interface Publication {
   doi: string | null;
   abstract: string | null;
   source_url: string | null;
+  pmcid: string | null;
+  is_open_access: boolean | null;
+  in_epmc: boolean | null;
+  keywords: string[];
 }
 
 export interface ProteinPublication extends Publication {
@@ -634,6 +658,15 @@ export interface ProteinPublication extends Publication {
   source_snapshot_id: string | null;
   retrieved_at: string;
   candidate_status: "candidate_publication";
+  relevance_tier: RelevanceTier;
+  relevance_score: number | null;
+  relevance_signals: RelevanceSignal[] | null;
+  relevance_rule_version: string | null;
+  relevance_assessed_at: string | null;
+  scoring_method: "deterministic_heuristic";
+  is_scientifically_validated: false;
+  latest_full_text_version_number: number | null;
+  latest_retrieval_outcome: FullTextOutcome | null;
 }
 
 export interface LiteratureSearchRequest {
@@ -656,4 +689,95 @@ export interface LiteratureSearchResponse {
   linked_publications: number;
   candidate_status: "candidate_publication";
   items: Publication[];
+}
+
+export interface RelevanceAssessmentRequest {
+  force?: boolean;
+}
+
+export interface RelevanceAssessmentResponse {
+  protein_id: string;
+  rule_version: string;
+  scoring_method: "deterministic_heuristic";
+  is_scientifically_validated: false;
+  assessed_count: number;
+  skipped_count: number;
+  items: ProteinPublication[];
+}
+
+export interface PublicationSection {
+  id: string;
+  full_text_version_id: string;
+  parent_section_id: string | null;
+  section_index: number;
+  section_path: string;
+  heading: string | null;
+  section_type: string;
+}
+
+export interface PublicationParagraph {
+  id: string;
+  full_text_version_id: string;
+  section_id: string;
+  section_paragraph_index: number;
+  document_paragraph_index: number;
+  paragraph_key: string;
+  text: string;
+  char_start: number;
+  char_end: number;
+  xref_rids: string[];
+}
+
+export interface PublicationFullTextVersionSummary {
+  id: string;
+  publication_id: string;
+  version_number: number;
+  source_snapshot_id: string;
+  pmcid: string;
+  source_name: string;
+  content_hash: string;
+  parser_version: string;
+  license_url: string | null;
+  license_text: string | null;
+  copyright_statement: string | null;
+  retrieved_at: string;
+  created_at: string;
+}
+
+export interface PublicationFullTextVersion extends PublicationFullTextVersionSummary {
+  tables: Record<string, unknown>[];
+  figures: Record<string, unknown>[];
+  references: Record<string, unknown>[];
+  sections: PublicationSection[];
+  paragraphs: PublicationParagraph[];
+}
+
+export interface FullTextAttempt {
+  id: string;
+  publication_id: string;
+  pmcid: string | null;
+  source_name: string;
+  outcome: FullTextOutcome;
+  is_permanent: boolean;
+  source_snapshot_id: string | null;
+  full_text_version_id: string | null;
+  error_code: string | null;
+  error_message: string | null;
+  attempted_at: string;
+}
+
+export interface FullTextRetrievalRequest {
+  force?: boolean;
+}
+
+export interface FullTextRetrievalResponse {
+  attempt: FullTextAttempt | null;
+  version: PublicationFullTextVersion | null;
+  used_cached_version: boolean;
+}
+
+export interface FullTextHistory {
+  publication_id: string;
+  versions: PublicationFullTextVersionSummary[];
+  attempts: FullTextAttempt[];
 }

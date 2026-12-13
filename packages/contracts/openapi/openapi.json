@@ -290,7 +290,7 @@
           "proteins"
         ],
         "summary": "List persisted candidate publications associated with a protein",
-        "description": "Return paginated candidate publications with first-discovery provenance.",
+        "description": "Return paginated candidate publications with provenance and heuristic relevance.",
         "operationId": "list_protein_publications_api_v1_proteins__protein_id__publications_get",
         "parameters": [
           {
@@ -324,6 +324,28 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "relevance_tier",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "unassessed",
+                    "low",
+                    "medium",
+                    "high"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Relevance Tier"
+            }
           }
         ],
         "responses": {
@@ -333,6 +355,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaginatedResponse_ProteinPublicationRead_"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/proteins/{protein_id}/publications/assess-relevance": {
+      "post": {
+        "tags": [
+          "proteins"
+        ],
+        "summary": "Run deterministic heuristic relevance assessment for linked publications",
+        "description": "Deterministically assess or reassess linked candidate publications (zero LLM calls).",
+        "operationId": "assess_protein_publications_relevance_api_v1_proteins__protein_id__publications_assess_relevance_post",
+        "parameters": [
+          {
+            "name": "protein_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Protein Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RelevanceAssessmentRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelevanceAssessmentResponse"
                 }
               }
             }
@@ -969,6 +1061,253 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PublicationRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/publications/{publication_id}/full-text": {
+      "post": {
+        "tags": [
+          "literature"
+        ],
+        "summary": "Retrieve and version open-access JATS XML full text for a publication",
+        "operationId": "retrieve_publication_full_text_api_v1_publications__publication_id__full_text_post",
+        "parameters": [
+          {
+            "name": "publication_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Publication Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/FullTextRetrievalRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Payload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FullTextRetrievalResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          },
+          "504": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Gateway Timeout"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "literature"
+        ],
+        "summary": "Read a persisted immutable full-text version (latest by default)",
+        "operationId": "get_publication_full_text_api_v1_publications__publication_id__full_text_get",
+        "parameters": [
+          {
+            "name": "publication_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Publication Id"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          },
+          {
+            "name": "section_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Section Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicationFullTextVersionRead"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/publications/{publication_id}/full-text/versions": {
+      "get": {
+        "tags": [
+          "literature"
+        ],
+        "summary": "List immutable full-text version summaries and retrieval-attempt audit history",
+        "operationId": "get_publication_full_text_history_api_v1_publications__publication_id__full_text_versions_get",
+        "parameters": [
+          {
+            "name": "publication_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Publication Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FullTextHistoryRead"
                 }
               }
             }
@@ -3196,6 +3535,180 @@
         ],
         "title": "EvidenceRead"
       },
+      "FullTextAttemptRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "publication_id": {
+            "type": "string",
+            "title": "Publication Id"
+          },
+          "pmcid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pmcid"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "succeeded",
+              "unchanged",
+              "unavailable_no_pmcid",
+              "restricted_not_oa",
+              "unavailable_upstream",
+              "oversized_payload",
+              "parse_failed",
+              "fetch_failed_retryable"
+            ],
+            "title": "Outcome"
+          },
+          "is_permanent": {
+            "type": "boolean",
+            "title": "Is Permanent"
+          },
+          "source_snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Snapshot Id"
+          },
+          "full_text_version_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Full Text Version Id"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "error_message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Message"
+          },
+          "attempted_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Attempted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "publication_id",
+          "source_name",
+          "outcome",
+          "is_permanent",
+          "attempted_at"
+        ],
+        "title": "FullTextAttemptRead"
+      },
+      "FullTextHistoryRead": {
+        "properties": {
+          "publication_id": {
+            "type": "string",
+            "title": "Publication Id"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationFullTextVersionSummaryRead"
+            },
+            "type": "array",
+            "title": "Versions"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/FullTextAttemptRead"
+            },
+            "type": "array",
+            "title": "Attempts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "publication_id"
+        ],
+        "title": "FullTextHistoryRead"
+      },
+      "FullTextRetrievalRequest": {
+        "properties": {
+          "force": {
+            "type": "boolean",
+            "title": "Force",
+            "description": "Fetch from Europe PMC even if an immutable full-text version already exists.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "FullTextRetrievalRequest"
+      },
+      "FullTextRetrievalResponse": {
+        "properties": {
+          "attempt": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FullTextAttemptRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PublicationFullTextVersionRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "used_cached_version": {
+            "type": "boolean",
+            "title": "Used Cached Version",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "FullTextRetrievalResponse"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -4022,6 +4535,46 @@
             ],
             "title": "Source Url"
           },
+          "pmcid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pmcid"
+          },
+          "is_open_access": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Open Access"
+          },
+          "in_epmc": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Epmc"
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keywords"
+          },
           "protein_id": {
             "type": "string",
             "title": "Protein Id"
@@ -4059,6 +4612,109 @@
             "const": "candidate_publication",
             "title": "Candidate Status",
             "default": "candidate_publication"
+          },
+          "relevance_tier": {
+            "type": "string",
+            "enum": [
+              "unassessed",
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Relevance Tier",
+            "default": "unassessed"
+          },
+          "relevance_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevance Score"
+          },
+          "relevance_signals": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RelevanceSignalRead"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevance Signals"
+          },
+          "relevance_rule_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevance Rule Version"
+          },
+          "relevance_assessed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relevance Assessed At"
+          },
+          "scoring_method": {
+            "type": "string",
+            "const": "deterministic_heuristic",
+            "title": "Scoring Method",
+            "default": "deterministic_heuristic"
+          },
+          "is_scientifically_validated": {
+            "type": "boolean",
+            "const": false,
+            "title": "Is Scientifically Validated",
+            "default": false
+          },
+          "latest_full_text_version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Full Text Version Number"
+          },
+          "latest_retrieval_outcome": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "succeeded",
+                  "unchanged",
+                  "unavailable_no_pmcid",
+                  "restricted_not_oa",
+                  "unavailable_upstream",
+                  "oversized_payload",
+                  "parse_failed",
+                  "fetch_failed_retryable"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Retrieval Outcome"
           }
         },
         "type": "object",
@@ -4073,7 +4729,7 @@
           "retrieved_at"
         ],
         "title": "ProteinPublicationRead",
-        "description": "Candidate publication linked to a protein with first-discovery provenance."
+        "description": "Candidate publication linked to a protein with provenance and heuristic relevance."
       },
       "ProteinRead": {
         "properties": {
@@ -4318,6 +4974,290 @@
         "title": "ProteinSearchResponse",
         "description": "Paginated persisted matches plus non-persisted external candidates.\n\n``items``/``total``/``limit``/``offset`` keep the established pagination\ncontract; ``external_candidates`` is an additive, backward-compatible field."
       },
+      "PublicationFullTextVersionRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "publication_id": {
+            "type": "string",
+            "title": "Publication Id"
+          },
+          "version_number": {
+            "type": "integer",
+            "title": "Version Number"
+          },
+          "source_snapshot_id": {
+            "type": "string",
+            "title": "Source Snapshot Id"
+          },
+          "pmcid": {
+            "type": "string",
+            "title": "Pmcid"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          },
+          "parser_version": {
+            "type": "string",
+            "title": "Parser Version"
+          },
+          "license_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License Url"
+          },
+          "license_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License Text"
+          },
+          "copyright_statement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copyright Statement"
+          },
+          "retrieved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Retrieved At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "tables": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Tables"
+          },
+          "figures": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Figures"
+          },
+          "references": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "References"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationSectionRead"
+            },
+            "type": "array",
+            "title": "Sections"
+          },
+          "paragraphs": {
+            "items": {
+              "$ref": "#/components/schemas/PublicationParagraphRead"
+            },
+            "type": "array",
+            "title": "Paragraphs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "publication_id",
+          "version_number",
+          "source_snapshot_id",
+          "pmcid",
+          "source_name",
+          "content_hash",
+          "parser_version",
+          "retrieved_at",
+          "created_at"
+        ],
+        "title": "PublicationFullTextVersionRead"
+      },
+      "PublicationFullTextVersionSummaryRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "publication_id": {
+            "type": "string",
+            "title": "Publication Id"
+          },
+          "version_number": {
+            "type": "integer",
+            "title": "Version Number"
+          },
+          "source_snapshot_id": {
+            "type": "string",
+            "title": "Source Snapshot Id"
+          },
+          "pmcid": {
+            "type": "string",
+            "title": "Pmcid"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "content_hash": {
+            "type": "string",
+            "title": "Content Hash"
+          },
+          "parser_version": {
+            "type": "string",
+            "title": "Parser Version"
+          },
+          "license_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License Url"
+          },
+          "license_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "License Text"
+          },
+          "copyright_statement": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Copyright Statement"
+          },
+          "retrieved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Retrieved At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "publication_id",
+          "version_number",
+          "source_snapshot_id",
+          "pmcid",
+          "source_name",
+          "content_hash",
+          "parser_version",
+          "retrieved_at",
+          "created_at"
+        ],
+        "title": "PublicationFullTextVersionSummaryRead"
+      },
+      "PublicationParagraphRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "full_text_version_id": {
+            "type": "string",
+            "title": "Full Text Version Id"
+          },
+          "section_id": {
+            "type": "string",
+            "title": "Section Id"
+          },
+          "section_paragraph_index": {
+            "type": "integer",
+            "title": "Section Paragraph Index"
+          },
+          "document_paragraph_index": {
+            "type": "integer",
+            "title": "Document Paragraph Index"
+          },
+          "paragraph_key": {
+            "type": "string",
+            "title": "Paragraph Key"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "char_start": {
+            "type": "integer",
+            "title": "Char Start"
+          },
+          "char_end": {
+            "type": "integer",
+            "title": "Char End"
+          },
+          "xref_rids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Xref Rids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "full_text_version_id",
+          "section_id",
+          "section_paragraph_index",
+          "document_paragraph_index",
+          "paragraph_key",
+          "text",
+          "char_start",
+          "char_end"
+        ],
+        "title": "PublicationParagraphRead"
+      },
       "PublicationRead": {
         "properties": {
           "id": {
@@ -4394,6 +5334,46 @@
               }
             ],
             "title": "Source Url"
+          },
+          "pmcid": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pmcid"
+          },
+          "is_open_access": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Open Access"
+          },
+          "in_epmc": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Epmc"
+          },
+          "keywords": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Keywords"
           }
         },
         "type": "object",
@@ -4403,6 +5383,61 @@
           "title"
         ],
         "title": "PublicationRead"
+      },
+      "PublicationSectionRead": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "full_text_version_id": {
+            "type": "string",
+            "title": "Full Text Version Id"
+          },
+          "parent_section_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Section Id"
+          },
+          "section_index": {
+            "type": "integer",
+            "title": "Section Index"
+          },
+          "section_path": {
+            "type": "string",
+            "title": "Section Path"
+          },
+          "heading": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heading"
+          },
+          "section_type": {
+            "type": "string",
+            "title": "Section Type"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "full_text_version_id",
+          "section_index",
+          "section_path",
+          "section_type"
+        ],
+        "title": "PublicationSectionRead"
       },
       "ReadinessResponse": {
         "properties": {
@@ -4426,6 +5461,109 @@
           "ai_provider"
         ],
         "title": "ReadinessResponse"
+      },
+      "RelevanceAssessmentRequest": {
+        "properties": {
+          "force": {
+            "type": "boolean",
+            "title": "Force",
+            "description": "Recompute relevance even when metadata hashes and rule version are unchanged.",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "RelevanceAssessmentRequest"
+      },
+      "RelevanceAssessmentResponse": {
+        "properties": {
+          "protein_id": {
+            "type": "string",
+            "title": "Protein Id"
+          },
+          "rule_version": {
+            "type": "string",
+            "title": "Rule Version"
+          },
+          "scoring_method": {
+            "type": "string",
+            "const": "deterministic_heuristic",
+            "title": "Scoring Method",
+            "default": "deterministic_heuristic"
+          },
+          "is_scientifically_validated": {
+            "type": "boolean",
+            "const": false,
+            "title": "Is Scientifically Validated",
+            "default": false
+          },
+          "assessed_count": {
+            "type": "integer",
+            "title": "Assessed Count"
+          },
+          "skipped_count": {
+            "type": "integer",
+            "title": "Skipped Count"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ProteinPublicationRead"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "protein_id",
+          "rule_version",
+          "assessed_count",
+          "skipped_count"
+        ],
+        "title": "RelevanceAssessmentResponse"
+      },
+      "RelevanceSignalRead": {
+        "properties": {
+          "signal_type": {
+            "type": "string",
+            "title": "Signal Type"
+          },
+          "field": {
+            "type": "string",
+            "title": "Field"
+          },
+          "matched_token": {
+            "type": "string",
+            "title": "Matched Token"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "polarity": {
+            "type": "string",
+            "enum": [
+              "positive",
+              "negative",
+              "ambiguous",
+              "diagnostic"
+            ],
+            "title": "Polarity"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "signal_type",
+          "field",
+          "matched_token",
+          "weight",
+          "polarity",
+          "note"
+        ],
+        "title": "RelevanceSignalRead"
       },
       "ResolvedCitationRead": {
         "properties": {

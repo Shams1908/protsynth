@@ -6,9 +6,9 @@ literature provider, preserving first-discovery retrieval provenance.
 
 import uuid
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -44,6 +44,19 @@ class ProteinPublication(Base):
     )
     retrieved_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    # Additive (LIT-2): deterministic heuristic relevance & dual-hash staleness tracking.
+    # Never overwrites first-discovery provenance columns above.
+    relevance_tier: Mapped[str] = mapped_column(
+        String(16), index=True, default="unassessed", server_default="unassessed", nullable=False
+    )
+    relevance_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    relevance_signals: Mapped[list[dict[str, Any]] | None] = mapped_column(JSON, nullable=True)
+    relevance_rule_version: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    protein_metadata_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    publication_metadata_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    relevance_assessed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
     protein: Mapped["Protein"] = relationship("Protein")

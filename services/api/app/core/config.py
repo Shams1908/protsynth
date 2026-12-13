@@ -38,6 +38,7 @@ class Settings(BaseSettings):
 
     # External scientific data integrations
     http_timeout_seconds: float = Field(default=15.0, alias="HTTP_TIMEOUT_SECONDS")
+    fulltext_max_bytes: int = Field(default=15_728_640, alias="FULLTEXT_MAX_BYTES")
     ncbi_email: str = Field(default="", alias="NCBI_EMAIL")
     ncbi_api_key: str = Field(default="", alias="NCBI_API_KEY")
 

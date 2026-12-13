@@ -26,7 +26,13 @@ from app.schemas.protein import (
     ProteinSearchRequest,
     ProteinSearchResponse,
 )
-from app.schemas.publication import ProteinPublicationRead
+from app.schemas.publication import (
+    ProteinPublicationRead,
+    RelevanceAssessmentRequest,
+    RelevanceAssessmentResponse,
+    RelevanceSignalRead,
+    RelevanceTier,
+)
 
 router = APIRouter(prefix="/proteins", tags=["proteins"])
 
@@ -141,6 +147,57 @@ def get_protein(
     return ProteinRead.model_validate(protein)
 
 
+def _serialize_protein_publication(
+    service: LiteratureService,
+    assoc: object,
+    pub: object,
+) -> ProteinPublicationRead:
+    from app.models.protein_publication import ProteinPublication
+    from app.models.publication import Publication
+
+    assert isinstance(assoc, ProteinPublication)
+    assert isinstance(pub, Publication)
+    latest_ver = service.publication_repo.get_latest_full_text_version(pub.id, load_tree=False)
+    latest_attempt = service.publication_repo.get_latest_retrieval_attempt(pub.id)
+    signals = (
+        [RelevanceSignalRead.model_validate(s) for s in assoc.relevance_signals]
+        if assoc.relevance_signals is not None
+        else None
+    )
+    return ProteinPublicationRead(
+        id=pub.id,
+        external_id=pub.external_id,
+        title=pub.title,
+        authors=pub.authors,
+        journal=pub.journal,
+        publication_date=pub.publication_date,
+        doi=pub.doi,
+        abstract=pub.abstract,
+        source_url=pub.source_url,
+        pmcid=pub.pmcid,
+        is_open_access=pub.is_open_access,
+        in_epmc=pub.in_epmc,
+        keywords=pub.keywords,
+        protein_id=assoc.protein_id,
+        publication_id=assoc.publication_id,
+        source_name=assoc.source_name,
+        query_text=assoc.query_text,
+        source_snapshot_id=assoc.source_snapshot_id,
+        retrieved_at=assoc.retrieved_at,
+        relevance_tier=assoc.relevance_tier,  # type: ignore[arg-type]
+        relevance_score=assoc.relevance_score,
+        relevance_signals=signals,
+        relevance_rule_version=assoc.relevance_rule_version,
+        relevance_assessed_at=assoc.relevance_assessed_at,
+        latest_full_text_version_number=(
+            latest_ver.version_number if latest_ver is not None else None
+        ),
+        latest_retrieval_outcome=(
+            latest_attempt.outcome if latest_attempt is not None else None
+        ),
+    )
+
+
 @router.get(
     "/{protein_id}/publications",
     response_model=PaginatedResponse[ProteinPublicationRead],
@@ -151,34 +208,45 @@ def list_protein_publications(
     protein_id: str,
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    relevance_tier: RelevanceTier | None = Query(default=None),
     service: LiteratureService = Depends(get_literature_service),
 ) -> PaginatedResponse[ProteinPublicationRead]:
-    """Return paginated candidate publications with first-discovery provenance."""
+    """Return paginated candidate publications with provenance and heuristic relevance."""
     pairs, total = service.list_protein_publications(
-        protein_id=protein_id, limit=limit, offset=offset
+        protein_id=protein_id,
+        limit=limit,
+        offset=offset,
+        relevance_tier=relevance_tier,
     )
-    items = [
-        ProteinPublicationRead(
-            id=pub.id,
-            external_id=pub.external_id,
-            title=pub.title,
-            authors=pub.authors,
-            journal=pub.journal,
-            publication_date=pub.publication_date,
-            doi=pub.doi,
-            abstract=pub.abstract,
-            source_url=pub.source_url,
-            protein_id=assoc.protein_id,
-            publication_id=assoc.publication_id,
-            source_name=assoc.source_name,
-            query_text=assoc.query_text,
-            source_snapshot_id=assoc.source_snapshot_id,
-            retrieved_at=assoc.retrieved_at,
-        )
-        for assoc, pub in pairs
-    ]
+    items = [_serialize_protein_publication(service, assoc, pub) for assoc, pub in pairs]
     return PaginatedResponse[ProteinPublicationRead](
         items=items, total=total, limit=limit, offset=offset
+    )
+
+
+@router.post(
+    "/{protein_id}/publications/assess-relevance",
+    response_model=RelevanceAssessmentResponse,
+    responses={404: {"model": ErrorResponse}},
+    summary="Run deterministic heuristic relevance assessment for linked publications",
+)
+def assess_protein_publications_relevance(
+    protein_id: str,
+    payload: RelevanceAssessmentRequest | None = None,
+    service: LiteratureService = Depends(get_literature_service),
+) -> RelevanceAssessmentResponse:
+    """Deterministically assess or reassess linked candidate publications (zero LLM calls)."""
+    req = payload or RelevanceAssessmentRequest()
+    outcome = service.assess_protein_publications_relevance(
+        protein_id=protein_id, force=req.force
+    )
+    items = [_serialize_protein_publication(service, assoc, pub) for assoc, pub in outcome.pairs]
+    return RelevanceAssessmentResponse(
+        protein_id=outcome.protein_id,
+        rule_version=outcome.rule_version,
+        assessed_count=outcome.assessed_count,
+        skipped_count=outcome.skipped_count,
+        items=items,
     )
 
 
