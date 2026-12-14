@@ -80,11 +80,31 @@ export const API_ENDPOINTS = {
   },
 
   evidence: {
-    list: (entityType: string, entityId: string, limit = 20, offset = 0) =>
-      paginated("/api/v1/evidence", limit, offset, {
+    list: (
+      entityType: string,
+      entityId: string,
+      limit = 20,
+      offset = 0,
+      filters?: {
+        claimCategory?: string | null;
+        verificationStatus?: string | null;
+      }
+    ) => {
+      const extra: Record<string, string> = {
         entity_type: entityType,
         entity_id: entityId,
-      }),
+      };
+      if (filters?.claimCategory) extra.claim_category = filters.claimCategory;
+      if (filters?.verificationStatus) extra.verification_status = filters.verificationStatus;
+      return paginated("/api/v1/evidence", limit, offset, extra);
+    },
+    summary: (entityType: string, entityId: string) => {
+      const params = new URLSearchParams({
+        entity_type: entityType,
+        entity_id: entityId,
+      });
+      return `/api/v1/evidence/summary?${params.toString()}`;
+    },
     detail: (evidenceId: string) => `/api/v1/evidence/${encodeURIComponent(evidenceId)}`,
     review: (evidenceId: string) => `/api/v1/evidence/${encodeURIComponent(evidenceId)}/review`,
   },

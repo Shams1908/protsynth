@@ -30,15 +30,83 @@ class EvidenceRepository(BaseRepository[Evidence]):
         entity_id: str,
         limit: int = 20,
         offset: int = 0,
+        *,
+        claim_category: str | None = None,
+        verification_status: str | None = None,
     ) -> tuple[list[Evidence], int]:
         """Return evidence genuinely associated with ``(entity_type, entity_id)``."""
         filters = [
             Evidence.entity_type == entity_type,
             Evidence.entity_id == entity_id,
         ]
+        if claim_category is not None:
+            filters.append(Evidence.claim_category == claim_category)
+        if verification_status is not None:
+            filters.append(Evidence.verification_status == verification_status)
         total = self.session.scalar(select(func.count()).select_from(Evidence).where(*filters))
         stmt = select(Evidence).where(*filters).order_by(Evidence.id).limit(limit).offset(offset)
         return list(self.session.scalars(stmt).all()), int(total or 0)
+
+    def count_sources_for_ids(self, evidence_ids: list[str]) -> dict[str, int]:
+        """Return supporting EvidenceSource counts keyed by evidence_id."""
+        if not evidence_ids:
+            return {}
+        stmt = (
+            select(EvidenceSource.evidence_id, func.count(EvidenceSource.id))
+            .where(EvidenceSource.evidence_id.in_(evidence_ids))
+            .group_by(EvidenceSource.evidence_id)
+        )
+        return {row[0]: int(row[1]) for row in self.session.execute(stmt).all()}
+
+    def summarize_by_entity(
+        self,
+        entity_type: str,
+        entity_id: str,
+    ) -> tuple[int, dict[str, int], dict[str, int]]:
+        """Return DB-aggregated (total, by_verification_status, by_claim_category)."""
+        base_filters = (
+            Evidence.entity_type == entity_type,
+            Evidence.entity_id == entity_id,
+        )
+        total = int(
+            self.session.scalar(
+                select(func.count()).select_from(Evidence).where(*base_filters)
+            )
+            or 0
+        )
+
+        by_status: dict[str, int] = {
+            "unverified": 0,
+            "verified": 0,
+            "rejected": 0,
+            "disputed": 0,
+        }
+        status_stmt = (
+            select(Evidence.verification_status, func.count(Evidence.id))
+            .where(*base_filters)
+            .group_by(Evidence.verification_status)
+        )
+        for status_val, cnt in self.session.execute(status_stmt).all():
+            if status_val is not None:
+                by_status[str(status_val)] = int(cnt)
+
+        by_category: dict[str, int] = {
+            "construct": 0,
+            "mutation": 0,
+            "expression_host": 0,
+            "experimental_condition": 0,
+            "other": 0,
+        }
+        category_stmt = (
+            select(Evidence.claim_category, func.count(Evidence.id))
+            .where(*base_filters, Evidence.claim_category.is_not(None))
+            .group_by(Evidence.claim_category)
+        )
+        for cat_val, cnt in self.session.execute(category_stmt).all():
+            if cat_val is not None:
+                by_category[str(cat_val)] = int(cnt)
+
+        return total, by_status, by_category
 
     def get_by_fingerprint(
         self, entity_type: str, entity_id: str, claim_fingerprint: str

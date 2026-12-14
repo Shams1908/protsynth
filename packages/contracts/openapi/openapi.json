@@ -1019,6 +1019,49 @@
             "description": "Internal UUID of the associated persisted entity."
           },
           {
+            "name": "claim_category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "construct",
+                    "mutation",
+                    "expression_host",
+                    "experimental_condition",
+                    "other"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter by LIT-3B claim_category.",
+              "title": "Claim Category"
+            },
+            "description": "Optional filter by LIT-3B claim_category."
+          },
+          {
+            "name": "verification_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/VerificationStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Optional filter by verification_status.",
+              "title": "Verification Status"
+            },
+            "description": "Optional filter by verification_status."
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -1049,6 +1092,63 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PaginatedResponse_EvidenceRead_"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/evidence/summary": {
+      "get": {
+        "tags": [
+          "evidence"
+        ],
+        "summary": "Database-aggregated evidence counts by verification status and claim category",
+        "operationId": "get_evidence_summary_api_v1_evidence_summary_get",
+        "parameters": [
+          {
+            "name": "entity_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Entity discriminator, e.g. 'protein'.",
+              "title": "Entity Type"
+            },
+            "description": "Entity discriminator, e.g. 'protein'."
+          },
+          {
+            "name": "entity_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Internal UUID of the associated entity.",
+              "title": "Entity Id"
+            },
+            "description": "Internal UUID of the associated entity."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceSummaryRead"
                 }
               }
             }
@@ -3827,6 +3927,11 @@
             "title": "Version",
             "default": 0
           },
+          "source_count": {
+            "type": "integer",
+            "title": "Source Count",
+            "default": 0
+          },
           "created_at": {
             "anyOf": [
               {
@@ -4017,6 +4122,11 @@
           "version": {
             "type": "integer",
             "title": "Version",
+            "default": 0
+          },
+          "source_count": {
+            "type": "integer",
+            "title": "Source Count",
             "default": 0
           },
           "created_at": {
@@ -4227,6 +4337,17 @@
             "type": "integer",
             "title": "Quote Char End"
           },
+          "paragraph_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paragraph Text"
+          },
           "paragraph_key": {
             "anyOf": [
               {
@@ -4291,6 +4412,44 @@
           "created_at"
         ],
         "title": "EvidenceSourceRead"
+      },
+      "EvidenceSummaryRead": {
+        "properties": {
+          "entity_type": {
+            "type": "string",
+            "title": "Entity Type"
+          },
+          "entity_id": {
+            "type": "string",
+            "title": "Entity Id"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "by_verification_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Verification Status"
+          },
+          "by_claim_category": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "By Claim Category"
+          }
+        },
+        "type": "object",
+        "required": [
+          "entity_type",
+          "entity_id",
+          "total"
+        ],
+        "title": "EvidenceSummaryRead",
+        "description": "Database-aggregated Evidence counts across the complete matching dataset."
       },
       "ExtractEvidenceRequest": {
         "properties": {

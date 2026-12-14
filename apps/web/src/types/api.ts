@@ -237,13 +237,34 @@ export interface Evidence {
   assertion_mode?: AssertionMode;
   claim_fingerprint?: string | null;
   version?: number;
+  source_count?: number;
   created_at?: string | null;
+}
+
+export interface EvidenceReviewHistoryEntry {
+  id: string;
+  entity_type: string;
+  entity_id: string;
+  reviewer: string;
+  review_status: string;
+  previous_status: string | null;
+  record_type: string;
+  review_notes: string | null;
+  reviewed_at: string;
 }
 
 export interface EvidenceDetail extends Evidence {
   extraction_run: ExtractionRun | null;
   sources: EvidenceSource[];
-  review_history: ReviewHistoryEntry[];
+  review_history: EvidenceReviewHistoryEntry[];
+}
+
+export interface EvidenceSummary {
+  entity_type: string;
+  entity_id: string;
+  total: number;
+  by_verification_status: Record<string, number>;
+  by_claim_category: Record<string, number>;
 }
 
 /** Entity types the backend currently supports for evidence listing. */
@@ -252,6 +273,8 @@ export type EvidenceEntityType = "protein";
 export interface EvidenceListParams {
   entity_type: EvidenceEntityType;
   entity_id: string;
+  claim_category?: ClaimCategory | null;
+  verification_status?: VerificationStatus | null;
   limit?: number;
   offset?: number;
 }
@@ -821,6 +844,7 @@ export interface EvidenceSource {
   quote_text: string;
   quote_char_start: number;
   quote_char_end: number;
+  paragraph_text: string | null;
   paragraph_key: string | null;
   section_path: string | null;
   section_type: string | null;
