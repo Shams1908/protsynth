@@ -22,13 +22,15 @@ export function MetricCard({ metric }: MetricCardProps) {
         <p className="font-mono text-2xl font-semibold tracking-tight text-white">
           {metric.value}
         </p>
-        <span
-          className={`font-mono text-xs font-medium ${
-            metric.deltaPositive ? "text-[#DFFF00]" : "text-zinc-400"
-          }`}
-        >
-          {metric.delta}
-        </span>
+        {metric.delta && (
+          <span
+            className={`font-mono text-xs font-medium ${
+              metric.deltaPositive ? "text-[#DFFF00]" : "text-zinc-400"
+            }`}
+          >
+            {metric.delta}
+          </span>
+        )}
       </div>
 
       <p className="mt-2 font-mono text-[10px] text-zinc-500">

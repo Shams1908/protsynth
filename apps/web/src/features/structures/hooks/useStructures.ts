@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { fetchStructuresList } from "@/features/structures/api/structure-api";
 import { ApiClientError, normalizeUnknownApiError } from "@/lib/api/errors";
@@ -17,8 +17,8 @@ export interface UseStructuresResult {
 /**
  * List persisted structures for a protein (`GET /api/v1/structures?protein_id=`).
  *
- * Requests are abortable and keyed by protein id so a fast protein switch can
- * never overwrite a newer selection with stale structure rows.
+ * Requests are abortable and sequence-guarded so switching proteins or triggering
+ * overlapping manual reloads can never overwrite a newer selection with stale rows.
  */
 export function useStructures(
   proteinId: string | null | undefined,
@@ -28,9 +28,29 @@ export function useStructures(
   const [data, setData] = useState<PaginatedResponse<Structure> | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(Boolean(proteinId));
   const [error, setError] = useState<ApiClientError | null>(null);
+  const requestSeqRef = useRef(0);
+  const activeControllerRef = useRef<AbortController | null>(null);
+  const lastProteinIdRef = useRef<string | null | undefined>(proteinId);
 
   const load = useCallback(
-    async (signal?: AbortSignal) => {
+    async (externalSignal?: AbortSignal) => {
+      activeControllerRef.current?.abort();
+      const controller = new AbortController();
+      activeControllerRef.current = controller;
+
+      const onExternalAbort = () => controller.abort();
+      if (externalSignal) {
+        if (externalSignal.aborted) {
+          controller.abort();
+        } else {
+          externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+        }
+      }
+
+      const seq = (requestSeqRef.current += 1);
+      const proteinChanged = lastProteinIdRef.current !== proteinId;
+      lastProteinIdRef.current = proteinId;
+
       if (!proteinId) {
         setData(null);
         setError(null);
@@ -38,23 +58,27 @@ export function useStructures(
         return;
       }
 
+      if (proteinChanged) {
+        setData(null);
+      }
       setIsLoading(true);
       setError(null);
 
       try {
-        const res = await fetchStructuresList(proteinId, limit, offset, signal);
-        if (!signal?.aborted) {
+        const res = await fetchStructuresList(proteinId, limit, offset, controller.signal);
+        if (!controller.signal.aborted && seq === requestSeqRef.current) {
           setData(res);
         }
       } catch (err) {
-        if (signal?.aborted) return;
+        if (controller.signal.aborted || seq !== requestSeqRef.current) return;
         const normalized = normalizeUnknownApiError(err);
         if (normalized.code !== "REQUEST_ABORTED") {
           setData(null);
           setError(normalized);
         }
       } finally {
-        if (!signal?.aborted) {
+        externalSignal?.removeEventListener("abort", onExternalAbort);
+        if (!controller.signal.aborted && seq === requestSeqRef.current) {
           setIsLoading(false);
         }
       }
@@ -65,7 +89,10 @@ export function useStructures(
   useEffect(() => {
     const controller = new AbortController();
     void load(controller.signal);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      activeControllerRef.current?.abort();
+    };
   }, [load]);
 
   const reload = useCallback(async () => {
