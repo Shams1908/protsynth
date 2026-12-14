@@ -332,6 +332,7 @@ class EvidenceService:
                     quote_text=src.quote_text,
                     quote_char_start=src.quote_char_start,
                     quote_char_end=src.quote_char_end,
+                    paragraph_text=para.text if para is not None else None,
                     paragraph_key=para.paragraph_key if para is not None else None,
                     section_path=sec.section_path if sec is not None else None,
                     section_type=sec.section_type if sec is not None else None,
@@ -358,6 +359,7 @@ class EvidenceService:
             assertion_mode=evidence.assertion_mode,  # type: ignore[arg-type]
             claim_fingerprint=evidence.claim_fingerprint,
             version=evidence.version,
+            source_count=len(sources),
             created_at=evidence.created_at,
             extraction_run=(
                 ExtractionRunRead.model_validate(evidence.extraction_run)

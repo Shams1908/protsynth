@@ -4,44 +4,60 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { fetchEvidenceById } from "@/features/evidence/api/evidence-api";
 import { ApiClientError, normalizeUnknownApiError } from "@/lib/api/errors";
-import type { Evidence } from "@/types/api";
+import type { EvidenceDetail } from "@/types/api";
+
+export interface FetchEvidenceOptions {
+  signal?: AbortSignal;
+  preserveExisting?: boolean;
+}
 
 export interface UseEvidenceResult {
-  evidence: Evidence | null;
+  evidence: EvidenceDetail | null;
   isLoading: boolean;
   error: ApiClientError | null;
-  fetchById: (id: string) => Promise<Evidence | null>;
+  fetchById: (id: string, options?: FetchEvidenceOptions) => Promise<EvidenceDetail | null>;
+  setEvidence: (record: EvidenceDetail | null) => void;
   clear: () => void;
 }
 
 export function useEvidence(initialEvidenceId?: string | null): UseEvidenceResult {
-  const [evidence, setEvidence] = useState<Evidence | null>(null);
+  const [evidence, setEvidence] = useState<EvidenceDetail | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(Boolean(initialEvidenceId));
   const [error, setError] = useState<ApiClientError | null>(null);
   const requestSeq = useRef(0);
 
-  const fetchById = useCallback(async (id: string, signal?: AbortSignal) => {
+  const fetchById = useCallback(async (id: string, options?: FetchEvidenceOptions) => {
+    const signal = options?.signal;
+    const preserveExisting = options?.preserveExisting ?? false;
     const trimmed = id.trim();
     if (!trimmed) {
-      setEvidence(null);
+      if (!preserveExisting) {
+        setEvidence(null);
+      }
       setError(null);
       return null;
     }
 
     const seq = (requestSeq.current += 1);
     setIsLoading(true);
-    setError(null);
+    if (!preserveExisting) {
+      setError(null);
+    }
 
     try {
       const record = await fetchEvidenceById(trimmed, signal);
       if (!signal?.aborted && seq === requestSeq.current) {
         setEvidence(record);
+        setError(null);
       }
       return record;
     } catch (err) {
       if (signal?.aborted || seq !== requestSeq.current) return null;
       const normalized = normalizeUnknownApiError(err);
       if (normalized.code !== "REQUEST_ABORTED") {
+        if (preserveExisting) {
+          throw normalized;
+        }
         setEvidence(null);
         setError(normalized);
       }
@@ -56,7 +72,7 @@ export function useEvidence(initialEvidenceId?: string | null): UseEvidenceResul
   useEffect(() => {
     if (!initialEvidenceId) return;
     const controller = new AbortController();
-    void fetchById(initialEvidenceId, controller.signal);
+    void fetchById(initialEvidenceId, { signal: controller.signal });
     return () => controller.abort();
   }, [initialEvidenceId, fetchById]);
 
@@ -69,7 +85,8 @@ export function useEvidence(initialEvidenceId?: string | null): UseEvidenceResul
     evidence,
     isLoading,
     error,
-    fetchById: (id: string) => fetchById(id),
+    fetchById,
+    setEvidence,
     clear,
   };
 }

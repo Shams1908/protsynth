@@ -588,3 +588,120 @@ def test_researcher_correction_preserved_across_extraction_rerun(
     assert detail["verification_status"] == "verified"
     assert detail["version"] == 1
     assert len(detail["review_history"]) == 1
+
+
+def test_lit3c_evidence_filters_source_count_paragraph_text_and_summary(
+    client: TestClient, db_session: Session
+) -> None:
+    """LIT-3C contract: paragraph_text, claim_category/verification_status filters, summary."""
+    paragraph_text = (
+        "The P56789 construct spanning residues 10-200 was cloned with a His6 tag and "
+        "expressed in E. coli BL21(DE3) at 18 °C for 16 h with 0.5 mM IPTG."
+    )
+    protein, pub, _ = _seed_full_text_chain(
+        db_session,
+        accession="P56789",
+        seq_len=393,
+        paragraphs=[("methods", "Expression", paragraph_text)],
+    )
+    extract_resp = client.post(
+        f"/api/v1/proteins/{protein.id}/publications/{pub.id}/extract-evidence",
+        json={"selected_section_types": ["methods"]},
+    )
+    assert extract_resp.status_code == 200
+    items = extract_resp.json()["items"]
+    assert len(items) >= 3
+
+    # Verify detail includes exact paragraph_text matching quote offsets
+    first_id = items[0]["id"]
+    detail_resp = client.get(f"/api/v1/evidence/{first_id}")
+    assert detail_resp.status_code == 200
+    detail = detail_resp.json()
+    assert detail["source_count"] == len(detail["sources"]) >= 1
+    src = detail["sources"][0]
+    assert src["paragraph_text"] == paragraph_text
+    assert (
+        src["paragraph_text"][src["quote_char_start"] : src["quote_char_end"]]
+        == src["quote_text"]
+    )
+
+    # Mark first claim verified
+    rev_resp = client.post(
+        f"/api/v1/evidence/{first_id}/review",
+        json={"expected_version": 0, "decision": "verified", "reviewer": "Dr. UI"},
+    )
+    assert rev_resp.status_code == 200
+
+    # Filter list by verification_status=verified
+    verified_list = client.get(
+        "/api/v1/evidence",
+        params={
+            "entity_type": "protein",
+            "entity_id": protein.id,
+            "verification_status": "verified",
+        },
+    )
+    assert verified_list.status_code == 200
+    verified_data = verified_list.json()
+    assert verified_data["total"] == 1
+    assert verified_data["items"][0]["id"] == first_id
+    assert verified_data["items"][0]["source_count"] >= 1
+
+    # Filter list by claim_category=construct
+    construct_list = client.get(
+        "/api/v1/evidence",
+        params={
+            "entity_type": "protein",
+            "entity_id": protein.id,
+            "claim_category": "construct",
+        },
+    )
+    assert construct_list.status_code == 200
+    assert construct_list.json()["total"] == 1
+    assert all(i["claim_category"] == "construct" for i in construct_list.json()["items"])
+
+    # Summary aggregates across entire protein dataset (independent of pagination)
+    summary_resp = client.get(
+        "/api/v1/evidence/summary",
+        params={"entity_type": "protein", "entity_id": protein.id},
+    )
+    assert summary_resp.status_code == 200
+    summary = summary_resp.json()
+    assert summary["entity_type"] == "protein"
+    assert summary["entity_id"] == protein.id
+    assert summary["total"] == len(items)
+    assert summary["by_verification_status"]["verified"] == 1
+    assert summary["by_verification_status"]["unverified"] == len(items) - 1
+    assert summary["by_verification_status"]["rejected"] == 0
+    assert summary["by_verification_status"]["disputed"] == 0
+    assert summary["by_claim_category"]["construct"] == 1
+    assert summary["by_claim_category"]["expression_host"] >= 1
+    assert summary["by_claim_category"]["other"] == 0
+
+    # Add an 'other' claim_category record and verify summary counts it accurately
+    other_ev = Evidence(
+        entity_type="protein",
+        entity_id=protein.id,
+        publication_id=pub.id,
+        evidence_type="other",
+        claim_category="other",
+        extracted_claim="Auxiliary buffer observation.",
+        verification_status="unverified",
+        provenance={},
+    )
+    db_session.add(other_ev)
+    db_session.commit()
+
+    summary_with_other = client.get(
+        "/api/v1/evidence/summary",
+        params={"entity_type": "protein", "entity_id": protein.id},
+    ).json()
+    assert summary_with_other["total"] == len(items) + 1
+    assert summary_with_other["by_claim_category"]["other"] == 1
+
+    # Unsupported entity_type rejected with 422
+    bad_resp = client.get(
+        "/api/v1/evidence/summary",
+        params={"entity_type": "unknown", "entity_id": protein.id},
+    )
+    assert bad_resp.status_code == 422

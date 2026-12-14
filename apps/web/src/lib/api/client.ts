@@ -13,7 +13,12 @@ import type {
   Dossier,
   DossierDetail,
   Evidence,
+  EvidenceDetail,
+  EvidenceEntityType,
   EvidenceListParams,
+  EvidenceReviewRequest,
+  EvidenceSummary,
+  ExtractionRun,
   HealthResponse,
   HttpValidationErrorResponse,
   PaginatedResponse,
@@ -22,6 +27,7 @@ import type {
   ProteinIngestResponse,
   ProteinSearchRequest,
   ProteinSearchResponse,
+  PublicationFullTextVersion,
   ReadinessResponse,
   ReviewDecisionRequest,
   ReviewDetail,
@@ -270,8 +276,8 @@ export class ProtSynthApiClient {
     });
   }
 
-  getEvidence(evidenceId: string, signal?: AbortSignal): Promise<Evidence> {
-    return this.get<Evidence>(API_ENDPOINTS.evidence.detail(evidenceId), { signal });
+  getEvidence(evidenceId: string, signal?: AbortSignal): Promise<EvidenceDetail> {
+    return this.get<EvidenceDetail>(API_ENDPOINTS.evidence.detail(evidenceId), { signal });
   }
 
   /** List evidence associated with a supported persisted entity (protein). */
@@ -284,7 +290,62 @@ export class ProtSynthApiClient {
         params.entity_type,
         params.entity_id,
         params.limit ?? 20,
-        params.offset ?? 0
+        params.offset ?? 0,
+        {
+          claimCategory: params.claim_category ?? null,
+          verificationStatus: params.verification_status ?? null,
+        }
+      ),
+      { signal }
+    );
+  }
+
+  /** Database-aggregated evidence counts by verification status and claim category. */
+  getEvidenceSummary(
+    entityType: EvidenceEntityType,
+    entityId: string,
+    signal?: AbortSignal
+  ): Promise<EvidenceSummary> {
+    return this.get<EvidenceSummary>(API_ENDPOINTS.evidence.summary(entityType, entityId), {
+      signal,
+    });
+  }
+
+  /** Submit a verify/reject/dispute decision, annotation, or typed correction. */
+  reviewEvidence(
+    evidenceId: string,
+    payload: EvidenceReviewRequest,
+    signal?: AbortSignal
+  ): Promise<EvidenceDetail> {
+    return this.post<EvidenceDetail>(API_ENDPOINTS.evidence.review(evidenceId), payload, {
+      signal,
+    });
+  }
+
+  /** List persisted extraction runs for a protein. */
+  listExtractionRuns(
+    proteinId: string,
+    limit = 20,
+    offset = 0,
+    signal?: AbortSignal
+  ): Promise<PaginatedResponse<ExtractionRun>> {
+    return this.get<PaginatedResponse<ExtractionRun>>(
+      API_ENDPOINTS.proteins.extractionRuns(proteinId, limit, offset),
+      { signal }
+    );
+  }
+
+  /** Retrieve persisted parsed full text for a publication. */
+  getPublicationFullText(
+    publicationId: string,
+    options?: { version?: number | null; sectionType?: string | null },
+    signal?: AbortSignal
+  ): Promise<PublicationFullTextVersion> {
+    return this.get<PublicationFullTextVersion>(
+      API_ENDPOINTS.publications.fullText(
+        publicationId,
+        options?.version ?? null,
+        options?.sectionType ?? null
       ),
       { signal }
     );

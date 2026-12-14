@@ -129,6 +129,7 @@ class EvidenceSourceRead(BaseModel):
     quote_text: str
     quote_char_start: int
     quote_char_end: int
+    paragraph_text: str | None = None
     paragraph_key: str | None = None
     section_path: str | None = None
     section_type: str | None = None
@@ -183,7 +184,18 @@ class EvidenceRead(BaseModel):
     assertion_mode: AssertionMode = "explicit"
     claim_fingerprint: str | None = None
     version: int = 0
+    source_count: int = 0
     created_at: datetime | None = None
+
+
+class EvidenceSummaryRead(BaseModel):
+    """Database-aggregated Evidence counts across the complete matching dataset."""
+
+    entity_type: str
+    entity_id: str
+    total: int
+    by_verification_status: dict[str, int] = Field(default_factory=dict)
+    by_claim_category: dict[str, int] = Field(default_factory=dict)
 
 
 class EvidenceReviewHistoryEntryRead(BaseModel):
